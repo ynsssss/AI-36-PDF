@@ -48,15 +48,24 @@ ASSETS = HERE / "assets"
 TRIGGERS = re.compile(r"строительств|монтаж|установк", re.I)
 
 # Draw order and colour. `unseen` is last so it is never hidden by another kind.
+# label, colour, and a one-line answer to "why is this group here?".
 KINDS = {
-    "route": ("Маршруты", "#1a7f37"),
-    "note": ("Замечания (отказ)", "#b26a00"),
-    "installation": ("Установки", "#6f42c1"),
-    "fact": ("Факты", "#0969da"),
-    "material": ("Материалы", "#0f766e"),
-    "apparatus": ("Ведомость аппаратов", "#7c2d12"),
-    "unseen": ("Не разобрано", "#cf222e"),
-    "write": ("Ячейки книги", "#6e7781"),
+    "route": ("Маршруты", "#1a7f37",
+              "Целые утверждения о строительстве линии: что строят, откуда и куда."),
+    "note": ("Замечания (отказ)", "#b26a00",
+             "Значения, которые pipeline прочитал, но отказался записывать."),
+    "installation": ("Установки", "#6f42c1",
+                     "Упоминания устанавливаемого объекта: СТП, щит, аппарат."),
+    "fact": ("Факты", "#0969da",
+             "Отдельные поля и значения, извлечённые из текста и таблиц."),
+    "material": ("Материалы", "#0f766e",
+                 "Позиции спецификации материалов; к опорам пока не распределены."),
+    "apparatus": ("Ведомость аппаратов", "#7c2d12",
+                  "Строки таблицы аппаратов: наименование, количество, единица."),
+    "unseen": ("Не разобрано", "#cf222e",
+               "Текст с триггерным словом, который не использовал ни один артефакт."),
+    "write": ("Ячейки книги", "#6e7781",
+              "Фактические записи в книгу Excel с адресом листа и ячейки."),
 }
 PRIORITY = ["route", "note", "installation", "fact", "material", "apparatus", "write", "unseen"]
 
@@ -101,7 +110,12 @@ def records_from_prepared(doc: dict) -> dict:
 # ------------------------------------------------------------------------ items
 
 
-def item(kind, ident, title, subtitle="", refs=(), fields=(), text="", status=""):
+def _oneline(text, limit=220):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def item(kind, ident, title, subtitle="", refs=(), fields=(), text="", status="", why=""):
     return {
         "id": ident,
         "kind": kind,
@@ -111,6 +125,7 @@ def item(kind, ident, title, subtitle="", refs=(), fields=(), text="", status=""
         "fields": [[str(k), "" if v is None else str(v)] for k, v in fields],
         "text": text or "",
         "status": status,
+        "why": why or "",
     }
 
 
@@ -125,6 +140,13 @@ def build_items(routes, facts, project):
     if routes:
         for n, r in enumerate(routes.get("routes", []), 1):
             held = r.get("held_fields") or []
+            works = ", ".join(r.get("works") or []) or (r.get("kind") or "работы")
+            why = (f"явное утверждение о строительстве: работы «{works}», "
+                   f"границы «{r.get('start') or 'не указано'} → {r.get('end') or 'не указано'}»; "
+                   f"{r.get('voltage')} кВ, {r.get('feeder') or 'фидер не указан'}, "
+                   f"лист {r.get('sheet') or '—'}.")
+            if held:
+                why += f" Часть полей не присвоена: {', '.join(held)} — см. замечания."
             add(item(
                 "route", f"route-{n}", r.get("name", "маршрут"),
                 f"{r.get('kind')} · {r.get('voltage')} кВ · {r.get('feeder')} · {r.get('supply')}",
@@ -139,16 +161,20 @@ def build_items(routes, facts, project):
                 ],
                 r.get("name", ""),
                 "held" if held else "ok",
+                why=why,
             ))
             for field, readings in (r.get("readings") or {}).items():
                 for reading in readings:
+                    unit = reading.get("unit") or ""
                     add(item(
                         "fact", f"route-{n}-reading-{field}",
-                        f"{field} = {reading.get('value')} {reading.get('unit') or ''}".strip(),
+                        f"{field} = {reading.get('value')} {unit}".strip(),
                         f"из маршрута {n}",
                         reading.get("refs") or [],
                         [("значение", reading.get("value")), ("единица", reading.get("unit")),
                          ("источник", reading.get("raw"))],
+                        why=(f"прочитано из маршрута «{r.get('name')}»: "
+                             f"{field} = {reading.get('value')} {unit}".strip() + "."),
                     ))
         for n, note in enumerate(routes.get("notes", []), 1):
             add(item(
@@ -158,18 +184,28 @@ def build_items(routes, facts, project):
                 [("источник", note.get("text"))],
                 note.get("text") or "",
                 "held",
+                why=(f"отказ при разборе: {note.get('reason') or 'причина не указана'} "
+                     f"Источник: «{_oneline(note.get('text'), 160)}»."),
             ))
         for n, inst in enumerate(routes.get("installations", []), 1):
             add(item(
                 "installation", f"inst-{n}", inst.get("kind") or "установка",
                 " ".join((inst.get("text") or "").split())[:160],
                 [inst.get("ref")] if inst.get("ref") else [],
+                why=(f"формулировка «{_oneline(inst.get('text'), 160)}» распознана "
+                     f"как установка объекта типа {inst.get('kind') or '—'}."),
             ))
 
     if facts:
         for n, f in enumerate(facts.get("facts", []), 1):
             value = f.get("value")
             unit = f.get("unit") or ""
+            reason = f.get("withheld_reason")
+            why = f"извлечено поле «{f.get('field')}» (роль {f.get('role') or '—'})"
+            if f.get("condition"):
+                why += f"; условие: {_oneline(f.get('condition'), 140)}"
+            why += (f"; не записано: {reason}." if reason
+                    else "; проверки не удержали значение.")
             add(item(
                 "fact", f"fact-{n}", f"{f.get('field')} = {value} {unit}".strip(),
                 f.get("owner") or "",
@@ -177,12 +213,13 @@ def build_items(routes, facts, project):
                 [
                     ("роль", f.get("role")),
                     ("лист", f.get("sheet") or "—"),
-                    ("состояние", "удержано" if f.get("withheld_reason") else "принято"),
-                    ("причина", f.get("withheld_reason") or "—"),
+                    ("состояние", "удержано" if reason else "принято"),
+                    ("причина", reason or "—"),
                     ("условие", f.get("condition") or "—"),
                 ],
                 f.get("raw") or "",
-                "held" if f.get("withheld_reason") else "ok",
+                "held" if reason else "ok",
+                why=why,
             ))
         for n, m in enumerate(facts.get("materials", []), 1):
             add(item(
@@ -190,8 +227,16 @@ def build_items(routes, facts, project):
                 f"{m.get('quantity')} {m.get('unit')} · {m.get('scope')}",
                 m.get("refs") or [],
                 [("основание", m.get("basis"))],
+                why=(f"строка спецификации ({m.get('category') or '—'}): "
+                     f"«{_oneline(m.get('mark'), 100)}», "
+                     f"{m.get('quantity')} {m.get('unit')}. {m.get('basis') or ''}".strip()),
             ))
         for n, row in enumerate((facts.get("apparatus_ledger") or {}).get("rows", []), 1):
+            enum = {
+                "count_matches_enumeration": "количество совпало с перечнем опор",
+                "count_enumeration_mismatch": "количество и перечень опор расходятся",
+                "enumeration_range_not_expanded": "перечень опор задан диапазоном",
+            }.get(row.get("enumeration_status"), row.get("enumeration_status") or "перечень не проверен")
             add(item(
                 "apparatus", f"app-{n}", row.get("name_raw") or "аппарат",
                 f"стр. {row.get('page')} · {row.get('mark_raw') or '—'}",
@@ -203,6 +248,10 @@ def build_items(routes, facts, project):
                     ("на опору", "да" if row.get("local_one_per_support") else "нет"),
                 ],
                 status="ok" if row.get("publishable") else "held",
+                why=(f"строка ведомости аппаратов на стр. {row.get('page')}: "
+                     f"«{_oneline(row.get('name_raw'), 90)}», "
+                     f"количество {row.get('count_raw')}; {enum}. "
+                     f"{'Опубликована.' if row.get('publishable') else 'Не опубликована.'}"),
             ))
 
     if project:
@@ -221,6 +270,10 @@ def build_items(routes, facts, project):
                  ("путь заголовка", w.get("semantic_header_path")),
                  ("факт", w.get("fact_id"))],
                 status="ok",
+                why=(f"запись в книгу: поле «{w.get('field_key') or '—'}» → "
+                     f"{w.get('sheet')}!{w.get('cell')}; строка {w.get('row')} "
+                     f"({w.get('row_role') or '—'}); заголовок "
+                     f"«{_oneline(w.get('semantic_header_path'), 120)}»."),
             ))
 
     return items, accounted
@@ -231,7 +284,8 @@ def build_unseen(records, accounted):
     for ref, rec in records.items():
         if ref in accounted:
             continue
-        if not TRIGGERS.search(rec.get("text") or ""):
+        match = TRIGGERS.search(rec.get("text") or "")
+        if not match:
             continue
         items.append(item(
             "unseen", f"unseen-{len(items) + 1}",
@@ -241,6 +295,8 @@ def build_unseen(records, accounted):
             [("полный текст", rec.get("text"))],
             rec.get("text") or "",
             "unseen",
+            why=(f"в блоке есть слово «{match.group(0)}», но его не использовали ни маршрут, "
+                 f"ни замечание, ни факт, ни ведомость — покрытие не подтверждено."),
         ))
     return items
 
@@ -352,7 +408,7 @@ def render_pages(pdf_path: Path, doc: dict, out: Path, dpi: int):
 
 
 def render_proof(pdf_path: Path, doc: dict, box_by_ref: dict, counts: dict, out: Path):
-    colours = {kind: tuple(int(hex[i:i + 2], 16) / 255 for i in (1, 3, 5)) for kind, (_, hex) in KINDS.items()}
+    colours = {kind: tuple(int(hex[i:i + 2], 16) / 255 for i in (1, 3, 5)) for kind, (_, hex, _) in KINDS.items()}
     with pymupdf.open(pdf_path) as source:
         # Draw first: inserting the legend page shifts every page index by one.
         for box in box_by_ref.values():
@@ -363,7 +419,7 @@ def render_proof(pdf_path: Path, doc: dict, box_by_ref: dict, counts: dict, out:
         legend.insert_text((48, y), "ai36-pdf viewer - annotated proof copy", fontsize=14)
         legend.insert_text((48, y + 16), "Boxes mark the blocks the pipeline looked at.", fontsize=9)
         y += 52
-        for kind, (label, _) in KINDS.items():
+        for kind, (label, _, _) in KINDS.items():
             if not counts.get(kind):
                 continue
             legend.draw_rect(pymupdf.Rect(48, y - 8, 66, y + 2), color=colours[kind], width=1.2)
@@ -482,7 +538,7 @@ def main(argv=None) -> int:
         "counts": counts,
         "boxCounts": boxes_per_kind,
         "plainBlocks": plain_count,
-        "kinds": {k: {"label": v[0], "color": v[1]} for k, v in KINDS.items()},
+        "kinds": {k: {"label": v[0], "color": v[1], "desc": v[2]} for k, v in KINDS.items()},
         "pages": pages,
         "items": items,
     }

@@ -31,6 +31,10 @@ source block (`стр. 8`, `стр. 13 · OCR`). Clicking either scrolls to that
 and pulses the exact block. A dashed chip means the block exists but has no
 rectangle on the page.
 
+Every card also states **«почему здесь»** — the concrete reason it landed in
+that group — and each group header carries a one-line description of what the
+group means.
+
 ## Why
 
 The JSON artifacts are hard to trust because they are invisible. You cannot see

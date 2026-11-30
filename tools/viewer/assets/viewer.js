@@ -134,6 +134,7 @@
       summary.appendChild(el("span", null, LABEL[kind]));
       summary.appendChild(el("span", "n", items.length));
       group.appendChild(summary);
+      if (data.kinds[kind].desc) group.appendChild(el("p", "group-desc", data.kinds[kind].desc));
 
       items.forEach(function (entry) { group.appendChild(renderItem(entry)); });
       groupsEl.appendChild(group);
@@ -177,6 +178,12 @@
 
     var body = el("div", "body");
     if (entry.sub) body.appendChild(el("p", "sub", entry.sub));
+    if (entry.why) {
+      var why = el("p", "why");
+      why.appendChild(el("b", null, "почему здесь: "));
+      why.appendChild(document.createTextNode(entry.why));
+      body.appendChild(why);
+    }
 
     if (entry.refs.length) {
       var sources = el("div", "refs");
