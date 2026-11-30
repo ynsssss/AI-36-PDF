@@ -13,9 +13,19 @@
 html, body {
   margin: 0;
   padding: 0;
+  height: 100%;
   background: var(--bg);
   color: var(--ink);
   font: 14px/1.45 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Two independent panes: the page strip scrolls in both directions, the panel
+   scrolls on its own. Zoomed pages therefore keep a scrollbar at the edge of
+   the viewport instead of hiding it under 49 pages. */
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .top {
@@ -109,25 +119,81 @@ body.lens-conf .box.block.conf-low { border-color: #cf222e; }
 body.lens-conf .box.block.conf-mid { border-color: #d4a72c; }
 
 .app {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 430px;
   gap: 18px;
   padding: 18px;
-  align-items: start;
+  align-items: stretch;
+  overflow: hidden;
 }
 
 /* ---------------------------------------------------------------- pages */
 
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Always-visible horizontal position bar. Native overlay scrollbars are easy
+   to miss, and a zoomed page has no other cue that it continues sideways. */
+.panebar {
+  flex: 0 0 auto;
+  height: 11px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  background: #e7ebef;
+  cursor: pointer;
+}
+.panebar[hidden] { display: none; }
+.panethumb {
+  height: 100%;
+  min-width: 28px;
+  border-radius: 6px;
+  background: #9aa6b2;
+}
+.panethumb:hover { background: #77838f; }
+.panethumb.dragging { background: #57606a; }
+
 .pages {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 22px;
   align-items: center;
   align-items: safe center;
   min-width: 0;
-  overflow-x: auto;
+  min-height: 0;
+  overflow: auto;
   padding-bottom: 3px;
+  overscroll-behavior: contain;
 }
+
+/* Dragging the page strip pans both axes once the page is wider than the pane.
+   Presses that start on a block stay clicks, so sources remain selectable. */
+.pages.zoomed { cursor: grab; }
+.pages.zoomed.dragging { cursor: grabbing; }
+.pages.dragging { user-select: none; }
+
+/* Force visible (non-overlay) scrollbars: the horizontal one is the only cue
+   that a zoomed page continues past the pane edge. */
+.pages, .panel {
+  scrollbar-width: thin;
+  scrollbar-color: #b6c2cf transparent;
+}
+.pages::-webkit-scrollbar, .panel::-webkit-scrollbar { width: 12px; height: 12px; }
+.pages::-webkit-scrollbar-thumb, .panel::-webkit-scrollbar-thumb {
+  border: 3px solid var(--bg);
+  border-radius: 6px;
+  background: #b6c2cf;
+}
+.pages::-webkit-scrollbar-thumb:hover, .panel::-webkit-scrollbar-thumb:hover {
+  background: #8c98a4;
+}
+.pages::-webkit-scrollbar-track, .panel::-webkit-scrollbar-track { background: transparent; }
 
 .page {
   width: var(--page-w);
@@ -152,7 +218,13 @@ body.lens-conf .box.block.conf-mid { border-color: #d4a72c; }
 }
 
 .sheet { position: relative; line-height: 0; }
-.sheet img { display: block; width: 100%; height: auto; }
+.sheet img {
+  display: block;
+  width: 100%;
+  height: auto;
+  -webkit-user-drag: none;
+  user-select: none;
+}
 
 .ov { position: absolute; inset: 0; pointer-events: none; }
 
@@ -393,14 +465,13 @@ body.lens-conf .box.block.conf-mid { border-color: #d4a72c; }
 /* ---------------------------------------------------------------- panel */
 
 .panel {
-  position: sticky;
-  top: 62px;
-  max-height: calc(100vh - 78px);
+  min-height: 0;
   overflow: auto;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px;
+  overscroll-behavior: contain;
 }
 
 .search-wrap { margin-bottom: 8px; }
@@ -732,6 +803,9 @@ body.lens-conf .box.block.conf-mid { border-color: #d4a72c; }
 .hidden { display: none !important; }
 
 @media (max-width: 1100px) {
-  .app { grid-template-columns: 1fr; }
-  .panel { position: static; max-height: none; }
+  html, body { height: auto; }
+  body { display: block; overflow: auto; }
+  .app { display: grid; grid-template-columns: 1fr; height: auto; overflow: visible; }
+  .pages { overflow-x: auto; }
+  .panel { max-height: none; overflow: visible; }
 }

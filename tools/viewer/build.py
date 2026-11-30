@@ -699,7 +699,10 @@ HTML = """<!doctype html>
   </div>
 </header>
 <div class="app">
-  <main class="pages" id="pages"></main>
+  <div class="pane">
+    <div class="panebar" id="panebar" hidden><div class="panethumb" id="panethumb"></div></div>
+    <main class="pages" id="pages"></main>
+  </div>
   <aside class="panel">
     <div class="search-wrap" id="search-wrap">
       <input id="search" type="search" placeholder="Search: block text or card" autocomplete="off">

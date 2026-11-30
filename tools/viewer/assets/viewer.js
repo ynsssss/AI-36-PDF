@@ -24,6 +24,8 @@
   var panRight = document.getElementById("pan-right");
   var confidenceBtn = document.getElementById("toggle-confidence");
   var lensLegend = document.getElementById("lens-legend");
+  var paneBar = document.getElementById("panebar");
+  var paneThumb = document.getElementById("panethumb");
 
   var ORDER = ["route", "installation", "fact", "material", "apparatus",
                "note", "unseen", "write"];
@@ -872,6 +874,63 @@
     }
     if (panLeft) panLeft.hidden = zoom === 1;
     if (panRight) panRight.hidden = zoom === 1;
+    pagesEl.classList.toggle("zoomed", zoom !== 1);
+    pagesEl.title = zoom === 1 ? "" :
+      "drag to move · ← → to pan · 0 to fit width";
+    updatePanBar();
+  }
+
+  function updatePanBar() {
+    if (!paneBar || !paneThumb) return;
+    var overflow = pagesEl.scrollWidth - pagesEl.clientWidth;
+    if (overflow <= 1) {
+      paneBar.hidden = true;
+      return;
+    }
+    paneBar.hidden = false;
+    var track = paneBar.clientWidth;
+    var width = Math.max(28, Math.round(track * pagesEl.clientWidth / pagesEl.scrollWidth));
+    var left = Math.round((track - width) * pagesEl.scrollLeft / overflow);
+    paneThumb.style.width = width + "px";
+    paneThumb.style.marginLeft = left + "px";
+  }
+
+  function initPanBar() {
+    if (!paneBar || !paneThumb) return;
+    var drag = null;
+
+    paneThumb.addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+      drag = { x: event.clientX, left: pagesEl.scrollLeft };
+      paneThumb.classList.add("dragging");
+      if (paneThumb.setPointerCapture) {
+        try { paneThumb.setPointerCapture(event.pointerId); } catch (err) { /* gone */ }
+      }
+    });
+
+    paneThumb.addEventListener("pointermove", function (event) {
+      if (!drag) return;
+      var overflow = pagesEl.scrollWidth - pagesEl.clientWidth;
+      var travel = paneBar.clientWidth - paneThumb.offsetWidth;
+      if (!travel) return;
+      pagesEl.scrollLeft = drag.left + (event.clientX - drag.x) / travel * overflow;
+    });
+
+    function stop() {
+      drag = null;
+      paneThumb.classList.remove("dragging");
+    }
+    paneThumb.addEventListener("pointerup", stop);
+    paneThumb.addEventListener("pointercancel", stop);
+
+    paneBar.addEventListener("pointerdown", function (event) {
+      if (event.target === paneThumb) return;
+      var rect = paneBar.getBoundingClientRect();
+      var ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+      pagesEl.scrollLeft = ratio * (pagesEl.scrollWidth - pagesEl.clientWidth);
+    });
+
+    pagesEl.addEventListener("scroll", updatePanBar, { passive: true });
   }
 
   function panPages(direction) {
@@ -880,6 +939,65 @@
       left: direction * Math.round(pagesEl.clientWidth * 0.7),
       behavior: "smooth",
     });
+  }
+
+  function initDragPan() {
+    var drag = null;
+    var swallowClick = false;
+
+    pagesEl.addEventListener("pointerdown", function (event) {
+      if (zoom === 1 || event.button !== 0) return;
+      drag = {
+        x: event.clientX,
+        y: event.clientY,
+        left: pagesEl.scrollLeft,
+        top: pagesEl.scrollTop,
+        moved: false,
+      };
+    });
+
+    pagesEl.addEventListener("pointermove", function (event) {
+      if (!drag) return;
+      var dx = event.clientX - drag.x;
+      var dy = event.clientY - drag.y;
+      if (!drag.moved) {
+        if (Math.abs(dx) + Math.abs(dy) < 5) return;
+        drag.moved = true;
+        pagesEl.classList.add("dragging");
+        if (pagesEl.setPointerCapture) {
+          try { pagesEl.setPointerCapture(event.pointerId); } catch (err) { /* gone */ }
+        }
+      }
+      event.preventDefault();
+      pagesEl.scrollLeft = drag.left - dx;
+      pagesEl.scrollTop = drag.top - dy;
+    });
+
+    function stop(event) {
+      if (!drag) return;
+      var moved = drag.moved;
+      drag = null;
+      pagesEl.classList.remove("dragging");
+      if (event && pagesEl.releasePointerCapture && event.pointerId != null) {
+        try { pagesEl.releasePointerCapture(event.pointerId); } catch (err) { /* gone */ }
+      }
+      if (moved) {
+        swallowClick = true;
+        window.setTimeout(function () { swallowClick = false; }, 60);
+      }
+    }
+
+    pagesEl.addEventListener("pointerup", stop);
+    pagesEl.addEventListener("pointercancel", stop);
+    pagesEl.addEventListener("lostpointercapture", stop);
+
+    /* A drag that ends on a block must not also open its card. */
+    pagesEl.addEventListener("click", function (event) {
+      if (!swallowClick) return;
+      swallowClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
   }
 
   function setZoom(value) {
@@ -940,10 +1058,13 @@
     if (n > total) n = total;
     var section = document.getElementById("p" + n);
     if (!section) return;
-    var header = document.querySelector(".top");
-    var offset = header ? header.offsetHeight + 8 : 64;
-    var top = section.getBoundingClientRect().top + window.pageYOffset - offset;
-    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    var top = section.getBoundingClientRect().top -
+      pagesEl.getBoundingClientRect().top + pagesEl.scrollTop - 10;
+    if (pagesEl.scrollTo) {
+      pagesEl.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    } else {
+      pagesEl.scrollTop = Math.max(0, top);
+    }
     flashPage(section);
     if (pageJump) {
       pageJump.value = String(n);
@@ -990,7 +1111,7 @@
         pageJump.value = page;
         pageJump.dataset.page = page;
       });
-    }, { rootMargin: "-50% 0px -49% 0px", threshold: 0 });
+    }, { root: pagesEl, rootMargin: "-50% 0px -49% 0px", threshold: 0 });
     Array.prototype.forEach.call(pagesEl.querySelectorAll(".page"), function (page) {
       observer.observe(page);
     });
@@ -1121,7 +1242,9 @@
   renderPanel();
   wireOrderNumbers();
   initCoverage();
+  initPanBar();
   applyZoom();
+  initDragPan();
   initPageTracker();
   openFromHash();
   wireConfidence();

@@ -89,8 +89,14 @@ the spinner, or press Enter. The field always shows the page currently at the
 middle of the screen, so the spinner advances from there. `+` / `−` zoom, `0`
 fits the width, and the percentage button resets zoom. Zoom now passes
 fit-width; the old `1400px` cap stopped `A+` from doing anything on a wide
-screen. When zoomed in, `←` / `→` scroll the page strip and the column gets its
-own horizontal scroll, so pages never slide under the panel.
+screen.
+
+Pages and cards are two independent panes: the page strip scrolls in both
+directions on the left, the panel scrolls on the right, and neither hides the
+other. When zoomed in, drag anywhere on the page to move it, use the `←` / `→`
+buttons, or drag the position bar at the top of the page pane. The bar is always
+visible while the page is wider than the pane, so the hidden right side is
+never a mystery.
 
 Links are shareable. Opening a card writes `#item-route-1` to the address and
 `#p13` jumps to a page on load; refreshing re-opens the linked card.
