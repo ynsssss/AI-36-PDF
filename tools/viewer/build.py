@@ -671,7 +671,6 @@ HTML = """<!doctype html>
     <p class="doc">__DOC__</p>
   </div>
   <div class="tools">
-    <span class="hint">«open PDF» shows the source on the page</span>
     <a id="workbook" class="link-button" href="workbook.xlsx" download hidden
        title="download template sheets only">export xlsx</a>
     <a id="workbook-full" class="link-button" href="workbook-full.xlsx" download hidden
