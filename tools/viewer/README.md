@@ -6,6 +6,24 @@ blocks it **never looked at**.
 
 Nothing here writes into a run. Output goes only to `--out`.
 
+## Three example viewers
+
+```sh
+bash tools/viewer/all.sh            # builds all three
+```
+
+| output | OCR source | purpose |
+|---|---|---|
+| `output/viewer/example` | the cached extraction shipped in `example/ocr/` | the step-chain run we walked through |
+| `output/viewer/fresh-ocr` | Tesseract 5 run today on the 12 non-usable pages | proves the OCR path on this machine |
+| `output/viewer/no-ocr` | none — native text layer only | what the pipeline sees without OCR (12 pages missing) |
+
+`fresh-ocr` and `no-ocr` bundles come from `python tools/viewer/make_runs.py`
+(add `--force` to re-run Tesseract). They have no `--project` provenance, so
+their run has no workbook tab.
+
+**Dashed outline = OCR.** Solid = native text layer. Same page, different channel.
+
 ## Why
 
 The JSON artifacts are hard to trust because they are invisible. You cannot see

@@ -89,15 +89,18 @@ html, body {
 .sheet { position: relative; line-height: 0; }
 .sheet img { display: block; width: 100%; height: auto; }
 
-.ov { position: absolute; inset: 0; }
+.ov { position: absolute; inset: 0; pointer-events: none; }
 
 .box {
   position: absolute;
   border: 1.4px solid transparent;
   border-radius: 1px;
   cursor: pointer;
+  pointer-events: auto;
   transition: opacity .18s, box-shadow .18s;
 }
+/* OCR evidence is dashed: same page, different channel. */
+.box.ocr { border-style: dashed; }
 .box:hover { box-shadow: 0 0 0 2px rgba(9, 105, 218, .55); opacity: 1 !important; }
 
 .box.on {

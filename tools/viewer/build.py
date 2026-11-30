@@ -293,7 +293,7 @@ def build_boxes(items, records, pages, dpi):
             if geometry is None:
                 warnings.append(f"{ref}: box outside page")
                 continue
-            box_by_ref[ref] = {"ref": ref, "page": rec.get("page"),
+            box_by_ref[ref] = {"ref": ref, "page": rec.get("page"), "method": rec.get("method"),
                                "kind": entry["kind"], "kinds": [entry["kind"]], **geometry}
     # One box per ref, coloured by the most structural claim on that ref.
     for box in box_by_ref.values():
@@ -318,7 +318,7 @@ def build_plain_blocks(records, box_by_ref, pages, dpi):
         geometry = _percent(rec, info, dpi)
         if geometry is None:
             continue
-        out.setdefault(rec["page"], []).append({"ref": ref, **geometry})
+        out.setdefault(rec["page"], []).append({"ref": ref, "method": rec.get("method"), **geometry})
     return out
 
 

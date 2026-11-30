@@ -52,7 +52,7 @@
 
       var overlay = el("div", "ov");
       page.boxes.forEach(function (box) {
-        var node = el("span", "box k-" + box.kind);
+        var node = el("span", "box k-" + box.kind + (box.method === "ocr" ? " ocr" : ""));
         node.style.left = box.x + "%";
         node.style.top = box.y + "%";
         node.style.width = box.w + "%";
@@ -71,7 +71,7 @@
       if (page.blocks && page.blocks.length) {
         var plain = el("div", "ov");
         page.blocks.forEach(function (block) {
-          var node = el("span", "box block");
+          var node = el("span", "box block" + (block.method === "ocr" ? " ocr" : ""));
           node.style.left = block.x + "%";
           node.style.top = block.y + "%";
           node.style.width = block.w + "%";
