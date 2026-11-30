@@ -940,24 +940,43 @@
     if (n > total) n = total;
     var section = document.getElementById("p" + n);
     if (!section) return;
-    section.scrollIntoView({ behavior: "smooth", block: "start" });
+    var header = document.querySelector(".top");
+    var offset = header ? header.offsetHeight + 8 : 64;
+    var top = section.getBoundingClientRect().top + window.pageYOffset - offset;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     flashPage(section);
     if (pageJump) {
-      pageJump.value = "";
-      pageJump.placeholder = String(n);
+      pageJump.value = String(n);
+      pageJump.dataset.page = String(n);
     }
     setHash("#p" + n);
   }
 
   if (pageJump) {
+    var jumpTimer = 0;
+    pageJump.max = String(data.pages.length);
+    pageJump.dataset.page = "1";
+    pageJump.addEventListener("focus", function () { pageJump.select(); });
+    pageJump.addEventListener("input", function () {
+      window.clearTimeout(jumpTimer);
+      if (!pageJump.value) return;
+      jumpTimer = window.setTimeout(function () {
+        gotoPage(pageJump.value);
+      }, 450);
+    });
     pageJump.addEventListener("keydown", function (event) {
       if (event.key === "Enter") {
         event.preventDefault();
+        window.clearTimeout(jumpTimer);
         gotoPage(pageJump.value);
       }
     });
     pageJump.addEventListener("change", function () {
+      window.clearTimeout(jumpTimer);
       if (pageJump.value) gotoPage(pageJump.value);
+    });
+    pageJump.addEventListener("blur", function () {
+      if (!pageJump.value) pageJump.value = pageJump.dataset.page || "1";
     });
   }
 
@@ -967,7 +986,9 @@
       entries.forEach(function (entry) {
         if (!entry.isIntersecting) return;
         if (document.activeElement === pageJump) return;
-        pageJump.placeholder = entry.target.id.replace(/^p/, "");
+        var page = entry.target.id.replace(/^p/, "");
+        pageJump.value = page;
+        pageJump.dataset.page = page;
       });
     }, { rootMargin: "-50% 0px -49% 0px", threshold: 0 });
     Array.prototype.forEach.call(pagesEl.querySelectorAll(".page"), function (page) {
@@ -1006,9 +1027,8 @@
       confidenceBtn.hidden = true;
       return;
     }
-    confidenceBtn.textContent = "confidence " + low;
-    confidenceBtn.title = "highlight low-confidence OCR blocks: " +
-      low + " under 30%, amber under 60%";
+    confidenceBtn.title = "highlight low-confidence OCR blocks: " + low +
+      " below 30%, amber 30–60%";
     confidenceBtn.addEventListener("click", function () {
       var on = document.body.classList.toggle("lens-conf");
       confidenceBtn.classList.toggle("on", on);

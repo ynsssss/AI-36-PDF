@@ -681,13 +681,14 @@ HTML = """<!doctype html>
        title="open the sheet grid in a new tab">open table</a>
     <button id="toggle-blocks" title="show every extracted block, including unused ones">all blocks</button>
     <button id="toggle-order" title="block order: a number on every block and an arrow to the next">order</button>
-    <button id="toggle-confidence" title="highlight low-confidence OCR blocks (red: under 30%, amber: under 60%)">confidence</button>
+    <button id="toggle-confidence" title="highlight low-confidence OCR blocks (red: below 30%, amber: 30–60%)">confidence</button>
     <span id="lens-legend" class="lens-legend" hidden>
-      <span class="sw low"></span>уверенность OCR &lt;30%
-      <span class="sw mid"></span>&lt;60%
+      уверенность OCR:
+      <span class="sw low"></span>ниже 30%
+      <span class="sw mid"></span>30–60%
     </span>
     <label class="jump" title="jump to a page">page
-      <input id="page-jump" type="number" min="1" inputmode="numeric" placeholder="1">
+      <input id="page-jump" type="number" min="1" inputmode="numeric" value="1">
       <span class="jump-total">/ __PAGES__</span>
     </label>
     <button id="pan-left" class="pan" title="scroll pages left" hidden>←</button>

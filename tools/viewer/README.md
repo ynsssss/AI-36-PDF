@@ -84,12 +84,13 @@ server), or `output/viewer/fresh-ocr/proof.pdf` for the annotated copy.
 
 ## Navigation
 
-The sticky header can jump to any page: type a number in **page** and press
-Enter. The field's placeholder shows the page currently at the middle of the
-screen. `+` / `−` zoom, `0` fits the width, and the percentage button resets
-zoom. Zoom now passes fit-width; the old `1400px` cap stopped `A+` from doing
-anything on a wide screen. When zoomed in, `←` / `→` scroll the page strip and
-the column gets its own horizontal scroll, so pages never slide under the panel.
+The sticky header can jump to any page: type a number in **page**, step it with
+the spinner, or press Enter. The field always shows the page currently at the
+middle of the screen, so the spinner advances from there. `+` / `−` zoom, `0`
+fits the width, and the percentage button resets zoom. Zoom now passes
+fit-width; the old `1400px` cap stopped `A+` from doing anything on a wide
+screen. When zoomed in, `←` / `→` scroll the page strip and the column gets its
+own horizontal scroll, so pages never slide under the panel.
 
 Links are shareable. Opening a card writes `#item-route-1` to the address and
 `#p13` jumps to a page on load; refreshing re-opens the linked card.
@@ -183,10 +184,10 @@ wrote.
 
 ## Confidence lens
 
-OCR blocks carry the extractor's confidence. **confidence N** turns on a lens:
-red outline under 30%, amber under 60%, and every block is shown so flagged ones
-are visible. The number on the button is how many OCR blocks fall under 30%. The
-button is hidden for the no-OCR bundle, where all text is native.
+OCR blocks carry the extractor's confidence. **confidence** turns on a lens:
+red outline below 30%, amber for 30–60%, and every block is shown so flagged
+ones are visible. The button's tooltip states how many OCR blocks fall below
+30%. The button is hidden for the no-OCR bundle, where all text is native.
 
 Each card's source trace gets a small `OCR 24%` badge for its weakest source,
 and each source chip repeats that block's own score. Native-text blocks have no
