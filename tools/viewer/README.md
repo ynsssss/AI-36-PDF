@@ -31,9 +31,39 @@ source block (`стр. 8`, `стр. 13 · OCR`). Clicking either scrolls to that
 and pulses the exact block. A dashed chip means the block exists but has no
 rectangle on the page.
 
-Every card also states **«почему здесь»** — the concrete reason it landed in
+Every card also states **«Почему здесь»** — the concrete reason it landed in
 that group — and each group header carries a one-line description of what the
 group means.
+
+## Card trace
+
+Every card contains a four-step trace written as plain questions:
+
+```text
+откуда         where it was read: page, block count, OCR or native
+что нашли      the artifact: a route, a field, a spec row, a trigger word
+что решили     accepted, held or refused, and the recorded reason
+куда записали  template cell, audit sheet, or «Никуда»
+```
+
+Examples:
+
+```text
+откуда         PDF, стр. 8 · 1 блок
+что нашли      Маршрут: ВЛ · 10.0 кВ · ф.13 · ПС Каратун
+что решили     Принят частично — не хватает: протяжённость маршрута, марка провода
+куда записали  В Excel, шаблон: ВЛ-6-10кВ!O4, ВЛ-6-10кВ!N4, ВЛ-6-10кВ!AA4
+```
+
+The first step is clickable and jumps to the source block. Route traces are
+joined to project writes through the route id in the fact id, so the cell list
+is read from the real write list, not guessed.
+
+The last step separates the two outputs of a project run: the customer template
+(the `writes` list) and the audit sheets. A refused reading is still a row in
+`Примечания и источники`; a specification position is still a row in
+`Материалы`. The trace only states what the artifacts already record; it does
+not invent rejected candidates that the pipeline never saved.
 
 ## Why
 
@@ -171,7 +201,7 @@ pages where the number overlay is unreadable.
 
 The page header counts consumed and unaccounted trigger blocks:
 `стр. 28 · 218 блоков … 42 использовано · 4 не учтено`. Those **не учтено**
-counts sum to the coverage total (98 today).
+counts sum to the coverage total (96 blocks in the primary bundle today).
 
 ## Search
 
@@ -184,7 +214,7 @@ highlight it, or a card result to open that card and its first source. Press
 
 The red banner shows the total **не учтено** and a cursor. `‹` / `›` walk
 through those blocks in page order, opening the card and pulsing its source.
-Use it to audit the 98 blocks with a trigger word but no card behind them.
+Use it to audit the 96 blocks with a trigger word but no card behind them.
 
 The order layer also reveals unclaimed blocks, so it is usable without pressing
 **all blocks** first.
@@ -195,6 +225,9 @@ The order layer also reveals unclaimed blocks, so it is usable without pressing
   statements highlights as one box.
 - Rotated pages are rendered as displayed; text and OCR coordinates were
   verified to match the same space (see `output/viewer/fresh-ocr/proof.pdf`).
-- No spreadsheet grid view yet — the workbook tab is a trace table
-  (`sheet!cell = value` plus source refs), which is more useful than a
-  pixel-faithful Excel clone. A grid preview is a separate step.
+- The trace shows every artifact the pipeline saved, not every internal branch.
+  Candidates that were rejected before being persisted have no card and no
+  trace step.
+- The workbook preview is a structural grid, not a pixel-faithful Excel clone:
+  it preserves values, merged ranges and column/row addresses, not fonts,
+  widths or conditional colours.

@@ -443,6 +443,28 @@
     });
   }
 
+  /* Four compact steps inside a card: where the block is, what it became, how
+     it was decided, and whether it reached the workbook. */
+  function renderTrace(entry) {
+    var wrap = el("div", "trace");
+    entry.trace.forEach(function (step, i) {
+      if (i) wrap.appendChild(el("span", "trace-arrow", "↓"));
+      var row = el("div", "trace-row t-" + (step.state || "ok"));
+      row.appendChild(el("span", "trace-label", step.label));
+      row.appendChild(el("span", "trace-value", step.value || "—"));
+      if (step.state === "source") {
+        var target = (entry.refs || []).find(function (ref) { return boxesByRef.has(ref); });
+        if (target) {
+          row.classList.add("clickable");
+          row.title = "show source: " + target;
+          row.addEventListener("click", function () { locate(entry, target, true); });
+        }
+      }
+      wrap.appendChild(row);
+    });
+    return wrap;
+  }
+
   function renderItem(entry) {
     itemById.set(entry.id, entry);
     entry.refs.forEach(function (ref) {
@@ -483,9 +505,10 @@
 
     var body = el("div", "body");
     if (entry.sub) body.appendChild(el("p", "sub", entry.sub));
+    if (entry.trace && entry.trace.length) body.appendChild(renderTrace(entry));
     if (entry.why) {
       var why = el("p", "why");
-      why.appendChild(el("b", null, "почему здесь: "));
+      why.appendChild(el("b", null, "Почему здесь: "));
       why.appendChild(document.createTextNode(entry.why));
       body.appendChild(why);
     }

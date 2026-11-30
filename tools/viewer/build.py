@@ -140,7 +140,10 @@ def _oneline(text, limit=220):
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def item(kind, ident, title, subtitle="", refs=(), fields=(), text="", status="", why=""):
+def item(kind, ident, title, subtitle="", refs=(), fields=(), text="", status="", why="", key=""):
+    why = why or ""
+    if why:
+        why = why[0].upper() + why[1:]
     return {
         "id": ident,
         "kind": kind,
@@ -150,7 +153,8 @@ def item(kind, ident, title, subtitle="", refs=(), fields=(), text="", status=""
         "fields": [[str(k), "" if v is None else str(v)] for k, v in fields],
         "text": text or "",
         "status": status,
-        "why": why or "",
+        "why": why,
+        "key": key or "",
     }
 
 
@@ -187,6 +191,7 @@ def build_items(routes, facts, project):
                 r.get("name", ""),
                 "held" if held else "ok",
                 why=why,
+                key=r.get("id") or "",
             ))
             for field, readings in (r.get("readings") or {}).items():
                 for reading in readings:
@@ -280,6 +285,27 @@ def build_items(routes, facts, project):
             ))
 
     if project:
+        # Route notes are already cards above. Project-level notes add the
+        # refusals raised by the later rules: mostly specification rows that
+        # were read but deliberately left out of the material ledger.
+        seen = {(n.get("owner"), n.get("text"), n.get("reason"))
+                for n in (routes or {}).get("notes", [])}
+        for note in project.get("notes", []):
+            key = (note.get("owner"), note.get("text"), note.get("reason"))
+            if key in seen:
+                continue
+            add(item(
+                "note", f"pnote-{len(items) + 1}", note.get("owner") or "Проект",
+                note.get("reason") or "",
+                note.get("refs") or [],
+                [("источник", note.get("text")), ("причина", note.get("reason"))],
+                note.get("text") or "",
+                "held",
+                why=(f"правило проекта: {note.get('reason') or 'причина не указана'} "
+                     f"Источник: «{_oneline(note.get('text'), 160)}»."),
+                key=note.get("owner_id") or "",
+            ))
+
         for n, w in enumerate(project.get("writes", []), 1):
             fact = next((f for f in project.get("facts", []) if f.get("fact_id") == w.get("fact_id")), None)
             refs = []
@@ -299,6 +325,7 @@ def build_items(routes, facts, project):
                      f"{w.get('sheet')}!{w.get('cell')}; строка {w.get('row')} "
                      f"({w.get('row_role') or '—'}); заголовок "
                      f"«{_oneline(w.get('semantic_header_path'), 120)}»."),
+                key=w.get("fact_id") or "",
             ))
 
     return items, accounted
@@ -323,6 +350,175 @@ def build_unseen(records, accounted):
             why=(f"в блоке есть слово «{match.group(0)}», но его не использовали ни маршрут, "
                  f"ни замечание, ни факт, ни ведомость — покрытие не подтверждено."),
         ))
+    return items
+
+
+# ----------------------------------------------------------------------- trace
+
+
+def _step(label, value, state=""):
+    return {"label": label, "value": "" if value is None else str(value), "state": state}
+
+
+def _ref_summary(refs):
+    if not refs:
+        return "нет привязки к блоку"
+    pages = sorted({int(m.group(1)) for ref in refs
+                    if (m := re.match(r"p(\d+):", ref))})
+    ocr = sum(1 for ref in refs if ":ocr:" in ref)
+    bits = [f"{len(refs)} {_plural(len(refs), 'блок', 'блока', 'блоков')}"]
+    if pages:
+        shown = ", ".join(str(p) for p in pages[:4])
+        bits.append("стр. " + shown + ("…" if len(pages) > 4 else ""))
+    if ocr:
+        bits.append(f"OCR {ocr}")
+    return " · ".join(bits)
+
+
+# Human names for the few field keys that can remain unassigned on a route.
+FIELD_LABELS = {
+    "length.route_km": "протяжённость маршрута",
+    "conductor.mark": "марка провода",
+    "line.name": "наименование",
+    "line.kind": "объект",
+    "line.nominal_voltage_kv": "напряжение",
+}
+
+
+def _human_fields(value):
+    keys = [k.strip() for k in str(value or "").split(",")
+            if k.strip() and k.strip() != "—"]
+    return ", ".join(FIELD_LABELS.get(k, k) for k in keys)
+
+
+def attach_traces(items, project):
+    """Give every card four plain steps: where → what → decision → destination.
+
+    Labels are question words so a reader does not need the pipeline glossary:
+    «откуда», «что нашли», «что решили», «куда записали».
+
+    Project runs write two things: cells in the customer template (the `writes`
+    list) and rows in the audit sheets. Cards that never reach a template cell
+    still reach an audit sheet, so the last step names the sheet instead of
+    pretending the item vanished.
+    """
+    audit = bool(project)
+    by_route = {}
+    for write in (project or {}).get("writes", []):
+        fact_id = write.get("fact_id") or ""
+        if fact_id.startswith("route:"):
+            route_id = ":".join(fact_id.split(":")[:2])
+            by_route.setdefault(route_id, []).append(write)
+
+    def template(cells):
+        names = ", ".join(f"{w.get('sheet')}!{w.get('cell')}" for w in cells[:4])
+        return "В Excel, шаблон: " + names + ("…" if len(cells) > 4 else "")
+
+    def audit_sheet(name):
+        return f"В Excel, лист аудита «{name}»"
+
+    for entry in items:
+        fields = {k: v for k, v in entry.get("fields") or []}
+        refs = entry.get("refs") or []
+        src = _step("откуда", _ref_summary(refs), "source")
+        kind = entry["kind"]
+
+        if kind == "route":
+            held = _human_fields(fields.get("не заполнено", "—"))
+            cells = by_route.get(entry.get("key"), [])
+            steps = [
+                src,
+                _step("что нашли", "Маршрут: " + _oneline(entry.get("sub"), 70), "ok"),
+                _step("что решили",
+                      ("Принят полностью" if not held else
+                       "Принят частично — не хватает: " + held),
+                      "ok" if not held else "held"),
+                _step("куда записали",
+                      template(cells) if cells else
+                      (audit_sheet("Объекты проекта") if audit else "Никуда"),
+                      "write" if (cells or audit) else "none"),
+            ]
+        elif kind == "note":
+            reason = fields.get("причина") or entry.get("sub") or "причина не указана"
+            owner = entry.get("title") or ""
+            is_spec = "Ведомость" in owner or "спецификац" in owner.lower()
+            steps = [
+                src,
+                _step("что нашли",
+                      "Строка спецификации" if is_spec else "Замечание к объекту",
+                      "ok"),
+                _step("что решили", _oneline(reason, 150), "held"),
+                _step("куда записали",
+                      audit_sheet("Примечания и источники") if audit else "Никуда",
+                      "write" if audit else "none"),
+            ]
+        elif kind == "installation":
+            steps = [
+                src,
+                _step("что нашли",
+                      "Упоминание установки: " + _oneline(entry.get("title"), 56), "ok"),
+                _step("что решили", "Учтено только как упоминание", "ok"),
+                _step("куда записали", "Отдельной записи нет", "none"),
+            ]
+        elif kind == "fact":
+            held = "не записано" in (fields.get("состояние") or "")
+            steps = [
+                src,
+                _step("что нашли", _oneline(entry.get("title"), 88), "ok"),
+                _step("что решили",
+                      ("Отклонено: " + _oneline(fields.get("причина"), 130))
+                      if held else "Прошло проверки",
+                      "held" if held else "ok"),
+                _step("куда записали",
+                      "Никуда" if held else
+                      (audit_sheet("Характеристики проекта") if audit
+                       else "Пока никуда"),
+                      "none" if held else ("write" if audit else "none")),
+            ]
+        elif kind == "material":
+            steps = [
+                src,
+                _step("что нашли",
+                      "Строка спецификации: " + _oneline(entry.get("title"), 62), "ok"),
+                _step("что решили",
+                      "Оставлено в спецификации, к объектам не привязано", "held"),
+                _step("куда записали",
+                      audit_sheet("Материалы") if audit else "Никуда",
+                      "write" if audit else "none"),
+            ]
+        elif kind == "apparatus":
+            published = fields.get("опубликовано") == "да"
+            steps = [
+                src,
+                _step("что нашли",
+                      "Строка ведомости: " + _oneline(entry.get("title"), 62), "ok"),
+                _step("что решили", "Опубликована" if published else "Не опубликована",
+                      "ok" if published else "held"),
+                _step("куда записали",
+                      (audit_sheet("Ведомость аппаратов") if audit else "В ведомость")
+                      if published else "Никуда",
+                      "write" if published else "none"),
+            ]
+        elif kind == "unseen":
+            match = TRIGGERS.search(entry.get("text") or "")
+            word = match.group(0) if match else "строительство/монтаж/установка"
+            steps = [
+                src,
+                _step("что нашли", f"Ключевое слово «{word}»", "held"),
+                _step("что решили", "Блок остался без карточки", "held"),
+                _step("куда записали", "Никуда — блок не учтён", "none"),
+            ]
+        else:  # write
+            header = fields.get("путь заголовка") or fields.get("факт") or ""
+            label = header.split(" / ")[-1].strip() or entry.get("sub") or "поле"
+            cell = (entry.get("title") or "").split(" = ")[0]
+            steps = [
+                src,
+                _step("что нашли", f"Поле шаблона «{label}»", "ok"),
+                _step("что решили", "Допущено к записи", "ok"),
+                _step("куда записали", "В Excel, шаблон: " + cell, "write"),
+            ]
+        entry["trace"] = steps
     return items
 
 
@@ -834,6 +1030,7 @@ def main(argv=None) -> int:
     items, accounted = build_items(routes, facts, project)
     unseen = build_unseen(records, accounted)
     items.extend(unseen)
+    attach_traces(items, project)
 
     pages, page_warnings = render_pages(args.pdf, doc, args.out, args.dpi)
     boxes, box_warnings = build_boxes(items, records, pages, args.dpi)
