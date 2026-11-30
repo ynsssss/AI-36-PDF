@@ -103,6 +103,7 @@ def records_from_prepared(doc: dict) -> dict:
                 "method": method,
                 "box": block.get("bbox_px") or block.get("bbox_pt"),
                 "text": block.get("text", ""),
+                "score": block.get("score"),
             }
     return records
 
@@ -350,7 +351,9 @@ def build_boxes(items, records, pages, dpi):
                 warnings.append(f"{ref}: box outside page")
                 continue
             box_by_ref[ref] = {"ref": ref, "page": rec.get("page"), "method": rec.get("method"),
-                               "kind": entry["kind"], "kinds": [entry["kind"]], **geometry}
+                               "kind": entry["kind"], "kinds": [entry["kind"]],
+                               "text": rec.get("text", ""), "score": rec.get("score"),
+                               **geometry}
     # One box per ref, coloured by the most structural claim on that ref.
     for box in box_by_ref.values():
         box["kind"] = next((k for k in PRIORITY if k in box["kinds"]), box["kinds"][0])
@@ -374,7 +377,9 @@ def build_plain_blocks(records, box_by_ref, pages, dpi):
         geometry = _percent(rec, info, dpi)
         if geometry is None:
             continue
-        out.setdefault(rec["page"], []).append({"ref": ref, "method": rec.get("method"), **geometry})
+        out.setdefault(rec["page"], []).append({"ref": ref, "method": rec.get("method"),
+                                                "text": rec.get("text", ""),
+                                                "score": rec.get("score"), **geometry})
     return out
 
 
@@ -463,6 +468,15 @@ HTML = """<!doctype html>
     <div class="chips" id="chips"></div>
     <div class="groups" id="groups"></div>
   </aside>
+</div>
+<div id="block-pop" class="block-pop" role="dialog" aria-label="текст блока" hidden>
+  <div class="pop-head">
+    <span class="pop-num" id="pop-num"></span>
+    <span class="pop-meta" id="pop-meta"></span>
+    <button class="pop-close" id="pop-close" title="закрыть">×</button>
+  </div>
+  <pre id="pop-text"></pre>
+  <div class="pop-foot"><button id="pop-card" hidden>открыть карточку</button></div>
 </div>
 <script type="application/json" id="data">__DATA__</script>
 <script src="viewer.js"></script>

@@ -167,6 +167,77 @@ html, body {
 
 .pages.focusing .box:not(.on) { opacity: .12; }
 
+/* Raw block text, opened from an order number. Fixed so it stays next to the
+   number while the page is scrolled horizontally at high zoom. */
+.block-pop {
+  position: fixed;
+  z-index: 80;
+  width: min(430px, calc(100vw - 16px));
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid #c9d1d9;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, .18);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.block-pop[hidden] { display: none; }
+.pop-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.pop-num {
+  min-width: 20px;
+  height: 19px;
+  padding: 0 4px;
+  border: 1px solid #b4232f;
+  border-radius: 10px;
+  background: #fff;
+  color: #a11b27;
+  font: 600 11px/17px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+}
+.pop-meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.pop-close {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pop-close:hover { color: var(--ink); }
+.block-pop pre {
+  margin: 0;
+  max-height: 45vh;
+  overflow: auto;
+  padding: 8px 9px;
+  background: #f6f8fa;
+  border: 1px solid #eaeef2;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.pop-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+.pop-foot button {
+  border: 1px solid #b6c8e0;
+  background: #f0f6ff;
+  color: #0b5cad;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pop-foot button[hidden] { display: none; }
+.pop-foot button:hover { border-color: var(--accent); background: #e1edff; }
+
 .page.flash { animation: pulse 1.1s ease-out 2; }
 @keyframes pulse {
   0% { box-shadow: 0 0 0 0 rgba(9, 105, 218, .45); }

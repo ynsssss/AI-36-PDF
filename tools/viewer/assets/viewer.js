@@ -7,6 +7,12 @@
   var pagesEl = document.getElementById("pages");
   var groupsEl = document.getElementById("groups");
   var chipsEl = document.getElementById("chips");
+  var pop = document.getElementById("block-pop");
+  var popNum = document.getElementById("pop-num");
+  var popMeta = document.getElementById("pop-meta");
+  var popText = document.getElementById("pop-text");
+  var popCard = document.getElementById("pop-card");
+  var popClose = document.getElementById("pop-close");
 
   var ORDER = ["write", "route", "note", "unseen", "installation", "fact", "material", "apparatus"];
   var LABEL = {};
@@ -19,6 +25,7 @@
   var refItems = new Map();   // "p8:native_text:8" -> [itemId]
   var itemById = new Map();
   var boxesByRef = new Map();
+  var blockData = new Map();  // ref -> box/block payload, including raw text
   var refMeta = new Map();    // ref -> { page, method } from the page payload
   var current = [];           // boxes currently flashed
   var zoom = 1;
@@ -98,9 +105,49 @@
     return layer;
   }
 
+  /* Raw text of one stored block, anchored to the number that was pressed. */
+  function showBlock(ref, anchor) {
+    var box = blockData.get(ref);
+    if (!box) return;
+    var match = /:(\d+)$/.exec(ref);
+    var index = match ? parseInt(match[1], 10) : null;
+    popNum.textContent = index === null ? "?" : index + 1;
+
+    var bits = [ref, box.method === "ocr" ? "OCR" : "native"];
+    if (box.score !== null && box.score !== undefined) {
+      bits.push("conf " + Math.round(Number(box.score) * 100) + "%");
+    }
+    if (box.kind && LABEL[box.kind]) bits.push(LABEL[box.kind]);
+    popMeta.textContent = bits.join(" · ");
+
+    var text = (box.text || "").trim();
+    popText.textContent = text || "(блок без текста)";
+
+    if (refItems.has(ref)) {
+      popCard.hidden = false;
+      popCard.dataset.ref = ref;
+    } else {
+      popCard.hidden = true;
+      delete popCard.dataset.ref;
+    }
+
+    pop.hidden = false;
+    pop.style.left = "8px";
+    pop.style.top = "8px";
+    var rect = anchor.getBoundingClientRect();
+    var width = pop.offsetWidth;
+    var height = pop.offsetHeight;
+    var left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+    var top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 8);
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
   function renderPages() {
     data.pages.forEach(function (page) {
       ((page.boxes || []).concat(page.blocks || [])).forEach(function (block) {
+        blockData.set(block.ref, block);
         if (!refMeta.has(block.ref)) {
           refMeta.set(block.ref, { page: page.page, method: block.method });
         }
@@ -309,16 +356,16 @@
     return card;
   }
 
-  /* Numbers are built before the panel registers ref -> item, so wire the
-     clicks afterwards. Claimed blocks open their card; unused ones stay inert. */
+  /* Every number opens the raw stored text, claimed or not. Claimed blocks get
+     an extra button to the artifact card. */
   function wireOrderNumbers() {
     Array.prototype.forEach.call(document.querySelectorAll(".order-num"), function (num) {
       var ref = num.dataset.ref;
-      if (!ref || !refItems.has(ref)) return;
+      if (!ref) return;
       num.classList.add("clickable");
       num.addEventListener("click", function (event) {
         event.stopPropagation();
-        jumpToItem(ref);
+        showBlock(ref, num);
       });
     });
   }
@@ -420,7 +467,25 @@
     var on = pagesEl.classList.toggle("show-order");
     orderBtn.classList.toggle("on", on);
     orderBtn.textContent = on ? "скрыть порядок" : "порядок";
+    pop.hidden = true;
   });
+
+  popClose.addEventListener("click", function () { pop.hidden = true; });
+  popCard.addEventListener("click", function () {
+    var ref = popCard.dataset.ref;
+    if (!ref) return;
+    pop.hidden = true;
+    jumpToItem(ref);
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") pop.hidden = true;
+  });
+  document.addEventListener("click", function (event) {
+    if (!pop.hidden && !pop.contains(event.target)) pop.hidden = true;
+  });
+  window.addEventListener("scroll", function (event) {
+    if (!pop.contains(event.target)) pop.hidden = true;
+  }, true);
 
   var bookLink = document.getElementById("workbook");
   if (bookLink && data.workbook && data.workbook.file) {

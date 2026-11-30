@@ -151,6 +151,11 @@ and on a two-column page the top of the right column can precede the bottom of
 the left one. Dense drawing pages look like confetti because Tesseract
 `--psm 11` emits word-sized fragments.
 
+Pressing a number opens a popover with the **raw stored text** of that block,
+its channel, OCR confidence and (if claimed) its artifact category. This is the
+only place that shows the untouched text, before any route/fact/ledger step.
+Claimed blocks also get an **открыть карточку** button.
+
 The order layer also reveals unclaimed blocks, so it is usable without pressing
 **все блоки** first.
 
