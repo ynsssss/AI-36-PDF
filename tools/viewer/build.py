@@ -307,8 +307,9 @@ def render_pages(pdf_path: Path, doc: dict, out: Path, dpi: int):
     with pymupdf.open(pdf_path) as source:
         for page in doc["pages"]:
             number = page["page"]
-            if page.get("rotation"):
-                warnings.append(f"page {number}: rotation {page['rotation']} is not remapped")
+            # Rotated pages render as displayed and the extraction boxes use the
+            # same space, so no extra transform is applied here (verified on the
+            # 270-degree drawing pages of the example document).
             target = source.load_page(number - 1)
             pixmap = target.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
             name = f"p{number:04d}.jpg"

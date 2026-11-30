@@ -9,7 +9,12 @@ if [ -z "${PREPARED}" ]; then
   exit 1
 fi
 
-exec python tools/viewer/build.py \
+PYTHON=${PYTHON:-python3}
+if [ -x .venv/bin/python ]; then
+  PYTHON=.venv/bin/python
+fi
+
+exec "${PYTHON}" tools/viewer/build.py \
   --pdf example/input/source.pdf \
   --prepared "${PREPARED}" \
   --evidence output/step4/evidence.json \
