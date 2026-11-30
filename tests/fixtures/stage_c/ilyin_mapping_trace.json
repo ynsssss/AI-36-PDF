@@ -1,0 +1,1458 @@
+{
+  "schema_version": "1.0.0",
+  "entries": [
+    {
+      "fact_id": "project.full_title:project:6902471:pd:7117118",
+      "entity_id": "project:6902471:pd:7117118",
+      "row_entity_id": null,
+      "row": 4,
+      "row_role": "line_header",
+      "field_key": "project.full_title",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "B4",
+      "semantic_header_path": "Наименование проекта",
+      "value": "Строительство ВЛ 0,4 кВ Л.1 СТП - 80188",
+      "raw_value": "Строительство ВЛ 0,4 кВ Л.1 СТП - 80188",
+      "normalized_value": "Строительство ВЛ 0,4 кВ Л.1 СТП - 80188",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 4,
+          "bbox_px": [
+            133.83333333333334,
+            663.2222222222222,
+            1180.25,
+            746.2222222222222
+          ],
+          "method": "direct_text",
+          "engine": "PyMuPDF",
+          "config": {
+            "evidence_id": "p4:native_text:4",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "project.technical_solutions:project:6902471:pd:7117118",
+      "entity_id": "project:6902471:pd:7117118",
+      "row_entity_id": null,
+      "row": 4,
+      "row_role": "line_header",
+      "field_key": "project.technical_solutions",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "H4",
+      "semantic_header_path": "Технические решения в полном объеме (Строительно-монтажные работы)",
+      "value": "Строительство участка ВЛ 0,4 кВ с реконструкцией ВЛ 0,4 кВ Л.1 СТП - 80188* от оп.19 до участка заявителя протяженностью 0,105 км (СИП 2А 3х50+1х54,6 ж/б)",
+      "raw_value": "Строительство участка ВЛ 0,4 кВ с реконструкцией ВЛ 0,4 кВ Л.1 СТП - 80188* от оп.19 до участка заявителя протяженностью 0,105 км (СИП 2А 3х50+1х54,6 ж/б)",
+      "normalized_value": "Строительство участка ВЛ 0,4 кВ с реконструкцией ВЛ 0,4 кВ Л.1 СТП - 80188* от оп.19 до участка заявителя протяженностью 0,105 км (СИП 2А 3х50+1х54,6 ж/б)",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 4,
+          "bbox_px": [
+            125.5,
+            1640.611111111111,
+            1559.3055555555557,
+            1987.9722222222222
+          ],
+          "method": "direct_text",
+          "engine": "PyMuPDF",
+          "config": {
+            "evidence_id": "p4:native_text:8",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1",
+            "local_selection_reason": "Для H4 выбран дословный объём работ из задания, а не общий заголовок строительной ведомости. Оба исходных кандидата сохранены; решение не определяет состав отдельных опор.",
+            "local_reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 26,
+          "bbox_px": [
+            524.0,
+            305.0,
+            957.0,
+            327.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p26:ocr:11",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "project.supply_chain:project:6902471:pd:7117118",
+      "entity_id": "project:6902471:pd:7117118",
+      "row_entity_id": null,
+      "row": 4,
+      "row_role": "line_header",
+      "field_key": "project.supply_chain",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "J4",
+      "semantic_header_path": "Характеристики существующего объекта / Центр питания",
+      "value": "ПС 110кВ Салмачи ВЛ 10 кВ Ф.17 БРП Яшьлек в ЩУ на оп.31 ВЛ 0,4кВ Л.1 ТП-80188",
+      "raw_value": "ПС 110кВ Салмачи ВЛ 10 кВ Ф.17 БРП Яшьлек в ЩУ на оп.31 ВЛ 0,4кВ Л.1 ТП-80188",
+      "normalized_value": "ПС 110кВ Салмачи ВЛ 10 кВ Ф.17 БРП Яшьлек в ЩУ на оп.31 ВЛ 0,4кВ Л.1 ТП-80188",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 4,
+          "bbox_px": [
+            133.83333333333334,
+            1057.0555555555557,
+            1559.3055555555557,
+            1639.1944444444443
+          ],
+          "method": "direct_text",
+          "engine": "PyMuPDF",
+          "config": {
+            "evidence_id": "p4:native_text:7",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "line.kind:line:1",
+      "entity_id": "line:1",
+      "row_entity_id": null,
+      "row": 4,
+      "row_role": "line_header",
+      "field_key": "line.kind",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "N4",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Объект",
+      "value": "Линия",
+      "raw_value": "ВЛ 0,4 кВ Л.1 СТП - 80188",
+      "normalized_value": "Линия",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 4,
+          "bbox_px": [
+            133.83333333333334,
+            663.2222222222222,
+            1180.25,
+            746.2222222222222
+          ],
+          "method": "direct_text",
+          "engine": "PyMuPDF",
+          "config": {
+            "evidence_id": "p4:native_text:4",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 14,
+          "bbox_px": [
+            301.0,
+            535.0,
+            1237.0,
+            560.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p14:ocr:10",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 32,
+          "bbox_px": [
+            696.0,
+            1924.0,
+            1544.0,
+            1945.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p32:ocr:27",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 34,
+          "bbox_px": [
+            696.0,
+            1924.0,
+            1544.0,
+            1945.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p34:ocr:46",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 4,
+          "bbox_px": [
+            125.5,
+            1640.611111111111,
+            1559.3055555555557,
+            1987.9722222222222
+          ],
+          "method": "direct_text",
+          "engine": "PyMuPDF",
+          "config": {
+            "evidence_id": "p4:native_text:8",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1",
+            "origin": "local_review_of_llm_proposal",
+            "reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование",
+            "original_item_sha256": "35ffe411288baed635cc62fde213381c00739eb6aed8fa933ca894e9ce4f059a",
+            "correction_reason": "Исправлена соседняя ссылка :7 → :8 на дословную полную марку в задании. СИП-2 на планах сохранён как отдельное сокращённое обозначение, эквивалентность не утверждается."
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 4,
+          "bbox_px": [
+            125.5,
+            1640.611111111111,
+            1559.3055555555557,
+            1987.9722222222222
+          ],
+          "method": "direct_text",
+          "engine": "PyMuPDF",
+          "config": {
+            "evidence_id": "p4:native_text:8",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1",
+            "origin": "local_review_of_llm_proposal",
+            "reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование",
+            "original_item_sha256": "25f9c0ee37a5a2b00077327f3f8fbf6fbe44250a0a6dff0c7915e9ea18a770c6",
+            "correction_reason": "Исправлена соседняя ссылка :7 → :8; это длина участка от оп.19 до заявителя, не длина провода."
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 10,
+          "bbox_px": [
+            200,
+            1360,
+            1450,
+            1570
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes local visual source audit",
+          "config": {
+            "evidence_id": "p10:visual_review:wire_table_source_review",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "review_kind": "source_correction",
+              "origin": "local_visual_source_audit_not_provider_response",
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "8f48a7352aea8d9e7f9669c51a201029ddd1484da8226fb0e77af8383d48a6e3",
+              "crop_sha256": "37a25fb421a1e7f3d5006e8e222385d1df8fca7d579c74a5a7eea9c3417ea4c1",
+              "crop_bbox_px": [
+                200,
+                1360,
+                1450,
+                1570
+              ],
+              "render_dpi": 200,
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v7/crops/wire_table_source_review.png",
+              "crop_resampling": "none",
+              "transcription_scope": "Only the named literal span, not every pixel in the crop",
+              "previous_ocr": "Количество марок-сечений проводов, кабеля, шт / ГИП-2А 3х50+1х54,6 мм / Длина провода, каделя(строительная), м / 109м",
+              "original_evidence_refs": [
+                "p10:ocr:29",
+                "p10:ocr:30",
+                "p10:ocr:31",
+                "p10:ocr:32"
+              ]
+            },
+            "rule_id": "llm.literal_discovery.v1",
+            "origin": "local_review_of_llm_proposal",
+            "reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование",
+            "original_item_sha256": "8bbe861d8a4703f15f6fe943cd7e2bd62b0ffa31c9ef5559273f3e2d81965185",
+            "correction_reason": "Повторно использовано реальное предложение 108 м; ссылки заменены на отдельно проверенные изображения таблицы и плана. OCR 109 на стр.10 оставлен исходным; визуально 108. Неподтверждённый статус new снят в unknown; латинская M из OCR не подменялась кириллической м."
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 24,
+          "bbox_px": [
+            839,
+            431,
+            1141,
+            527
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes local visual source audit",
+          "config": {
+            "evidence_id": "p24:visual_review:wire_callout_source_review",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "review_kind": "source_correction",
+              "origin": "local_visual_source_audit_not_provider_response",
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+              "crop_sha256": "9a3c2b78c0d3c9488add2952ca01e3bfc513357e4fbeea5bf1a2c23a94691705",
+              "crop_bbox_px": [
+                839,
+                431,
+                1141,
+                527
+              ],
+              "render_dpi": 200,
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v7/crops/wire_callout_source_review.png",
+              "crop_resampling": "none",
+              "transcription_scope": "Only the named literal span, not every pixel in the crop",
+              "previous_ocr": "СИП-2 3x50+54,6 [=108м",
+              "original_evidence_refs": [
+                "p24:ocr:21"
+              ]
+            },
+            "rule_id": "llm.literal_discovery.v1",
+            "origin": "local_review_of_llm_proposal",
+            "reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование",
+            "original_item_sha256": "8bbe861d8a4703f15f6fe943cd7e2bd62b0ffa31c9ef5559273f3e2d81965185",
+            "correction_reason": "Повторно использовано реальное предложение 108 м; ссылки заменены на отдельно проверенные изображения таблицы и плана. OCR 109 на стр.10 оставлен исходным; визуально 108. Неподтверждённый статус new снят в unknown; латинская M из OCR не подменялась кириллической м."
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "line.nominal_voltage_kv:line:1",
+      "entity_id": "line:1",
+      "row_entity_id": null,
+      "row": 4,
+      "row_role": "line_header",
+      "field_key": "line.nominal_voltage_kv",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "AA4",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Уровень напряжения, кВ",
+      "value": "0.4",
+      "raw_value": "0,4",
+      "normalized_value": "0.4",
+      "unit": "kV",
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 14,
+          "bbox_px": [
+            301.0,
+            535.0,
+            1237.0,
+            560.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p14:ocr:10",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 32,
+          "bbox_px": [
+            696.0,
+            1924.0,
+            1544.0,
+            1945.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p32:ocr:27",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 34,
+          "bbox_px": [
+            696.0,
+            1924.0,
+            1544.0,
+            1945.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p34:ocr:46",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "support.object_kind:support:5c6caad916cb:local:1",
+      "entity_id": "support:5c6caad916cb:local:1",
+      "row_entity_id": "support:5c6caad916cb:local:1",
+      "row": 5,
+      "row_role": "support",
+      "field_key": "support.object_kind",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "N5",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Объект",
+      "value": "опора",
+      "raw_value": "№1",
+      "normalized_value": "опора",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            1448.0,
+            1091.0,
+            1489.0,
+            1113.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p25:ocr:75",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 24,
+          "bbox_px": [
+            1050.0,
+            740.0,
+            1130.0,
+            810.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p24:visual_review:support_label_n1",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+              "crop_sha256": "3b8e3a6629531cbfa8a9a43b1e41dad346f96caae5df1e1611ae52df11d46ee6",
+              "crop_bbox_px": [
+                1035,
+                730,
+                1150,
+                825
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_01.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            1400.0,
+            1025.0,
+            1510.0,
+            1150.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p25:visual_review:support_label_n1",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "2bd750a46b5ec317d1faf041a85a53fb14249b54bac710ded4c30e2f0d7e0f5f",
+              "crop_sha256": "06aa186ea0058fd68afc1b80bd82ca3eb43248cbaa5a792cdb0a2aeb7c769c08",
+              "crop_bbox_px": [
+                1400,
+                1025,
+                1510,
+                1150
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_04.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "support.drawing_label:support:5c6caad916cb:local:1",
+      "entity_id": "support:5c6caad916cb:local:1",
+      "row_entity_id": "support:5c6caad916cb:local:1",
+      "row": 5,
+      "row_role": "support",
+      "field_key": "support.drawing_label",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "O5",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Наименование",
+      "value": "№1",
+      "raw_value": "№1",
+      "normalized_value": "№1",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            1448.0,
+            1091.0,
+            1489.0,
+            1113.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p25:ocr:75",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 24,
+          "bbox_px": [
+            1050.0,
+            740.0,
+            1130.0,
+            810.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p24:visual_review:support_label_n1",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+              "crop_sha256": "3b8e3a6629531cbfa8a9a43b1e41dad346f96caae5df1e1611ae52df11d46ee6",
+              "crop_bbox_px": [
+                1035,
+                730,
+                1150,
+                825
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_01.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            1400.0,
+            1025.0,
+            1510.0,
+            1150.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p25:visual_review:support_label_n1",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "2bd750a46b5ec317d1faf041a85a53fb14249b54bac710ded4c30e2f0d7e0f5f",
+              "crop_sha256": "06aa186ea0058fd68afc1b80bd82ca3eb43248cbaa5a792cdb0a2aeb7c769c08",
+              "crop_bbox_px": [
+                1400,
+                1025,
+                1510,
+                1150
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_04.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "support.object_kind:support:5c6caad916cb:local:2",
+      "entity_id": "support:5c6caad916cb:local:2",
+      "row_entity_id": "support:5c6caad916cb:local:2",
+      "row": 6,
+      "row_role": "support",
+      "field_key": "support.object_kind",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "N6",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Объект",
+      "value": "опора",
+      "raw_value": "№2",
+      "normalized_value": "опора",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            1841.0,
+            1091.0,
+            1886.0,
+            1113.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p25:ocr:76",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 24,
+          "bbox_px": [
+            1310.0,
+            740.0,
+            1395.0,
+            810.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p24:visual_review:support_label_n2",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+              "crop_sha256": "32fe3ac2f896cf4ad405456d6774ae95aa9cf50a5e99f6012e5d85e594242658",
+              "crop_bbox_px": [
+                1290,
+                730,
+                1415,
+                825
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_02.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            1795.0,
+            1025.0,
+            1905.0,
+            1150.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p25:visual_review:support_label_n2",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "2bd750a46b5ec317d1faf041a85a53fb14249b54bac710ded4c30e2f0d7e0f5f",
+              "crop_sha256": "9d477ebaed480be7c3853aa5e280a172b993bbc856dfba7a1cfd996744dec058",
+              "crop_bbox_px": [
+                1795,
+                1025,
+                1905,
+                1150
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_05.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "support.drawing_label:support:5c6caad916cb:local:2",
+      "entity_id": "support:5c6caad916cb:local:2",
+      "row_entity_id": "support:5c6caad916cb:local:2",
+      "row": 6,
+      "row_role": "support",
+      "field_key": "support.drawing_label",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "O6",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Наименование",
+      "value": "№2",
+      "raw_value": "№2",
+      "normalized_value": "№2",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            1841.0,
+            1091.0,
+            1886.0,
+            1113.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p25:ocr:76",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 24,
+          "bbox_px": [
+            1310.0,
+            740.0,
+            1395.0,
+            810.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p24:visual_review:support_label_n2",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+              "crop_sha256": "32fe3ac2f896cf4ad405456d6774ae95aa9cf50a5e99f6012e5d85e594242658",
+              "crop_bbox_px": [
+                1290,
+                730,
+                1415,
+                825
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_02.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            1795.0,
+            1025.0,
+            1905.0,
+            1150.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p25:visual_review:support_label_n2",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "2bd750a46b5ec317d1faf041a85a53fb14249b54bac710ded4c30e2f0d7e0f5f",
+              "crop_sha256": "9d477ebaed480be7c3853aa5e280a172b993bbc856dfba7a1cfd996744dec058",
+              "crop_bbox_px": [
+                1795,
+                1025,
+                1905,
+                1150
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_05.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "support.object_kind:support:5c6caad916cb:local:4",
+      "entity_id": "support:5c6caad916cb:local:4",
+      "row_entity_id": "support:5c6caad916cb:local:4",
+      "row": 7,
+      "row_role": "support",
+      "field_key": "support.object_kind",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "N7",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Объект",
+      "value": "опора",
+      "raw_value": "№4",
+      "normalized_value": "опора",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            2639.0,
+            1100.0,
+            2681.0,
+            1122.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p25:ocr:78",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 24,
+          "bbox_px": [
+            1860.0,
+            740.0,
+            1945.0,
+            810.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p24:visual_review:support_label_n4",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+              "crop_sha256": "fe6ac4705bf7fe9803cc5cf66474d3c4afd0c277418c1b0c0ede9e0738502579",
+              "crop_bbox_px": [
+                1850,
+                730,
+                1960,
+                825
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_03.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            2585.0,
+            1020.0,
+            2705.0,
+            1155.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p25:visual_review:support_label_n4",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "2bd750a46b5ec317d1faf041a85a53fb14249b54bac710ded4c30e2f0d7e0f5f",
+              "crop_sha256": "01c128971f7a347151473e5158dc038c8c21f431b54b7a51d2aec389b548f9f9",
+              "crop_bbox_px": [
+                2585,
+                1020,
+                2705,
+                1155
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_07.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "support.drawing_label:support:5c6caad916cb:local:4",
+      "entity_id": "support:5c6caad916cb:local:4",
+      "row_entity_id": "support:5c6caad916cb:local:4",
+      "row": 7,
+      "row_role": "support",
+      "field_key": "support.drawing_label",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "O7",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Наименование",
+      "value": "№4",
+      "raw_value": "№4",
+      "normalized_value": "№4",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            2639.0,
+            1100.0,
+            2681.0,
+            1122.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p25:ocr:78",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 24,
+          "bbox_px": [
+            1860.0,
+            740.0,
+            1945.0,
+            810.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p24:visual_review:support_label_n4",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+              "crop_sha256": "fe6ac4705bf7fe9803cc5cf66474d3c4afd0c277418c1b0c0ede9e0738502579",
+              "crop_bbox_px": [
+                1850,
+                730,
+                1960,
+                825
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_03.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 25,
+          "bbox_px": [
+            2585.0,
+            1020.0,
+            2705.0,
+            1155.0
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes multimodal visual review",
+          "config": {
+            "evidence_id": "p25:visual_review:support_label_n4",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "2bd750a46b5ec317d1faf041a85a53fb14249b54bac710ded4c30e2f0d7e0f5f",
+              "crop_sha256": "01c128971f7a347151473e5158dc038c8c21f431b54b7a51d2aec389b548f9f9",
+              "crop_bbox_px": [
+                2585,
+                1020,
+                2705,
+                1155
+              ],
+              "render_dpi": 200,
+              "visual_note": "independently transcribed lower local support label; upper mark excluded",
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v6/crops/evidence_07.png",
+              "crop_resampling": "none"
+            },
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "conductor.mark:line:1",
+      "entity_id": "line:1",
+      "row_entity_id": null,
+      "row": 8,
+      "row_role": "conductor",
+      "field_key": "conductor.mark",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "P8",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Марка",
+      "value": "СИП 2А 3х50+1х54,6",
+      "raw_value": "СИП 2А 3х50+1х54,6",
+      "normalized_value": "СИП 2А 3х50+1х54,6",
+      "unit": null,
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 4,
+          "bbox_px": [
+            125.5,
+            1640.611111111111,
+            1559.3055555555557,
+            1987.9722222222222
+          ],
+          "method": "direct_text",
+          "engine": "PyMuPDF",
+          "config": {
+            "evidence_id": "p4:native_text:8",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1",
+            "origin": "local_review_of_llm_proposal",
+            "reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование",
+            "original_item_sha256": "35ffe411288baed635cc62fde213381c00739eb6aed8fa933ca894e9ce4f059a",
+            "correction_reason": "Исправлена соседняя ссылка :7 → :8 на дословную полную марку в задании. СИП-2 на планах сохранён как отдельное сокращённое обозначение, эквивалентность не утверждается."
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "line.nominal_voltage_kv:line:1",
+      "entity_id": "line:1",
+      "row_entity_id": null,
+      "row": 8,
+      "row_role": "conductor",
+      "field_key": "line.nominal_voltage_kv",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "AA8",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Уровень напряжения, кВ",
+      "value": "0.4",
+      "raw_value": "0,4",
+      "normalized_value": "0.4",
+      "unit": "kV",
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 14,
+          "bbox_px": [
+            301.0,
+            535.0,
+            1237.0,
+            560.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p14:ocr:10",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 32,
+          "bbox_px": [
+            696.0,
+            1924.0,
+            1544.0,
+            1945.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p32:ocr:27",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 34,
+          "bbox_px": [
+            696.0,
+            1924.0,
+            1544.0,
+            1945.0
+          ],
+          "method": "ocr",
+          "engine": "TesseractOCRAdapter",
+          "config": {
+            "evidence_id": "p34:ocr:46",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1"
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "length.route_km:line:1",
+      "entity_id": "line:1",
+      "row_entity_id": null,
+      "row": 8,
+      "row_role": "conductor",
+      "field_key": "length.route_km",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "AB8",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Протяженность по трассе, км",
+      "value": "0.105",
+      "raw_value": "0,105",
+      "normalized_value": "0.105",
+      "unit": "km",
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 4,
+          "bbox_px": [
+            125.5,
+            1640.611111111111,
+            1559.3055555555557,
+            1987.9722222222222
+          ],
+          "method": "direct_text",
+          "engine": "PyMuPDF",
+          "config": {
+            "evidence_id": "p4:native_text:8",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {},
+            "rule_id": "llm.literal_discovery.v1",
+            "origin": "local_review_of_llm_proposal",
+            "reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование",
+            "original_item_sha256": "25f9c0ee37a5a2b00077327f3f8fbf6fbe44250a0a6dff0c7915e9ea18a770c6",
+            "correction_reason": "Исправлена соседняя ссылка :7 → :8; это длина участка от оп.19 до заявителя, не длина провода."
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    },
+    {
+      "fact_id": "length.wire_km:line:1",
+      "entity_id": "line:1",
+      "row_entity_id": null,
+      "row": 8,
+      "row_role": "conductor",
+      "field_key": "length.wire_km",
+      "sheet": "ВЛ-0,4кВ",
+      "cell": "AC8",
+      "semantic_header_path": "Характеристики строящегося/реконструируемого объекта / Протяженность провода, км",
+      "value": "0.108",
+      "raw_value": "108",
+      "normalized_value": "0.108",
+      "unit": "km",
+      "source_role": "document_text",
+      "provenance": [
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 10,
+          "bbox_px": [
+            200,
+            1360,
+            1450,
+            1570
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes local visual source audit",
+          "config": {
+            "evidence_id": "p10:visual_review:wire_table_source_review",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "review_kind": "source_correction",
+              "origin": "local_visual_source_audit_not_provider_response",
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "8f48a7352aea8d9e7f9669c51a201029ddd1484da8226fb0e77af8383d48a6e3",
+              "crop_sha256": "37a25fb421a1e7f3d5006e8e222385d1df8fca7d579c74a5a7eea9c3417ea4c1",
+              "crop_bbox_px": [
+                200,
+                1360,
+                1450,
+                1570
+              ],
+              "render_dpi": 200,
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v7/crops/wire_table_source_review.png",
+              "crop_resampling": "none",
+              "transcription_scope": "Only the named literal span, not every pixel in the crop",
+              "previous_ocr": "Количество марок-сечений проводов, кабеля, шт / ГИП-2А 3х50+1х54,6 мм / Длина провода, каделя(строительная), м / 109м",
+              "original_evidence_refs": [
+                "p10:ocr:29",
+                "p10:ocr:30",
+                "p10:ocr:31",
+                "p10:ocr:32"
+              ]
+            },
+            "rule_id": "llm.literal_discovery.v1",
+            "origin": "local_review_of_llm_proposal",
+            "reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование",
+            "original_item_sha256": "8bbe861d8a4703f15f6fe943cd7e2bd62b0ffa31c9ef5559273f3e2d81965185",
+            "correction_reason": "Повторно использовано реальное предложение 108 м; ссылки заменены на отдельно проверенные изображения таблицы и плана. OCR 109 на стр.10 оставлен исходным; визуально 108. Неподтверждённый статус new снят в unknown; латинская M из OCR не подменялась кириллической м."
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        },
+        {
+          "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+          "page": 24,
+          "bbox_px": [
+            839,
+            431,
+            1141,
+            527
+          ],
+          "method": "visual_interpretation",
+          "engine": "Hermes local visual source audit",
+          "config": {
+            "evidence_id": "p24:visual_review:wire_callout_source_review",
+            "llm_provider": "openrouter",
+            "llm_model": "z-ai/glm-5.3-flash",
+            "source_config": {
+              "review_kind": "source_correction",
+              "origin": "local_visual_source_audit_not_provider_response",
+              "source_document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+              "rendered_page_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+              "crop_sha256": "9a3c2b78c0d3c9488add2952ca01e3bfc513357e4fbeea5bf1a2c23a94691705",
+              "crop_bbox_px": [
+                839,
+                431,
+                1141,
+                527
+              ],
+              "render_dpi": 200,
+              "crop_path": "/Users/sanzensekai/Documents/AI-36-PDF/artifacts/aisks/ilyin_pd7117118.v1/discovery.v7/crops/wire_callout_source_review.png",
+              "crop_resampling": "none",
+              "transcription_scope": "Only the named literal span, not every pixel in the crop",
+              "previous_ocr": "СИП-2 3x50+54,6 [=108м",
+              "original_evidence_refs": [
+                "p24:ocr:21"
+              ]
+            },
+            "rule_id": "llm.literal_discovery.v1",
+            "origin": "local_review_of_llm_proposal",
+            "reviewer": "Hermes: локальная сверка источников по поручению пользователя; не инженерное согласование",
+            "original_item_sha256": "8bbe861d8a4703f15f6fe943cd7e2bd62b0ffa31c9ef5559273f3e2d81965185",
+            "correction_reason": "Повторно использовано реальное предложение 108 м; ссылки заменены на отдельно проверенные изображения таблицы и плана. OCR 109 на стр.10 оставлен исходным; визуально 108. Неподтверждённый статус new снят в unknown; латинская M из OCR не подменялась кириллической м."
+          },
+          "render_dpi": 200,
+          "sheet": null,
+          "cell": null
+        }
+      ],
+      "derivation_id": null
+    }
+  ]
+}

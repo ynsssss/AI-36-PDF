@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai36-pdf:validation-report:1.0",
+  "title": "AI-36-PDF validation report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profile_id", "blank_template_sha256", "template_integrity", "changed_cells", "unexpected_changed_cells", "errors"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "profile_id": {"type": ["string", "null"]},
+    "blank_template_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "template_integrity": {"enum": ["passed", "failed"]},
+    "changed_cells": {"type": "array", "items": {"type": "string"}},
+    "unexpected_changed_cells": {"type": "array", "items": {"type": "string"}},
+    "errors": {"type": "array", "items": {"type": "string"}},
+    "review_issues": {"type": "array", "items": {"type": "object"}},
+    "applied_customer_decision_ids": {"type": "array", "uniqueItems": true,
+                                       "items": {"type": "string", "minLength": 1}}
+  }
+}

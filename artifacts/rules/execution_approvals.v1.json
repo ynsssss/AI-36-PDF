@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "verified_plan_bindings": [],
+  "approvals": [{
+    "approval_id": "execution.havan.es1500.supporting.v1",
+    "source": "Explicit user approval during customer-compliance plan execution",
+    "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594",
+    "entity_id": "support:plan:1",
+    "mark": "ES1500",
+    "quantity": 1,
+    "unit": "шт",
+    "category": "supporting",
+    "plan_pages": [29, 31],
+    "description_page": 24,
+    "released_rule_id": "havan.page24-unbound-specification",
+    "conditions": "Literal proven plan mark and count; locally validated product-description association; retain other typical positions blocked. No catalogue additions."
+  }],
+  "example_dictionary_normalization": "casefold and collapse whitespace only; no hyphen removal, no Cyrillic/Latin folding",
+  "example_dictionary_scope": "unique category correspondence may apply across projects; quantities and parents never transfer"
+}

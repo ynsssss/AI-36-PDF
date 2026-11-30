@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0.0",
+  "corrections": [{
+    "correction_id": "havan.ice.page10.visual.v1",
+    "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594",
+    "page": 10,
+    "bbox_px": [208, 653, 573, 680],
+    "dpi": 150,
+    "raw_text": "Район по толщине стенки льда – I.",
+    "field_key": "project.ice_district",
+    "normalized_value": "2",
+    "visual_reading": "Район по толщине стенки льда – II.",
+    "render_sha256": "06688a722b869b334329b60b205f7d4717201d52f4e0f9130801e6e549bcbae1",
+    "crop_bbox_px": [200, 645, 590, 685],
+    "crop_sha256": "4307fc0f153dc7ecdcc5d556627df710f30be261325378c39a67a95b23abd8b0",
+    "verification": "Visual inspection of original page render; re-rendered PDF page at 150dpi has identical pixels. Raw OCR retained."
+  }, {
+    "correction_id": "havan.cabinet.page28.unit.visual.v1",
+    "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594",
+    "page": 28,
+    "bbox_px": [2189, 365, 2218, 377],
+    "dpi": 150,
+    "raw_text": "wm",
+    "field_key": "equipment.cabinet_unit",
+    "normalized_value": "шт",
+    "visual_reading": "шт",
+    "render_sha256": "52daad249b573d8f367f984e3a75768bf1b6df8d3ddb7361a6236f0d4aabf535",
+    "verification": "Visual inspection: cabinet installation row, unit шт and quantity 1; the left 1 is a row ordinal, not quantity."
+  }]
+}

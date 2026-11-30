@@ -1,0 +1,39 @@
+{
+  "verified_plan_bindings": [
+    {
+      "relation_type": "support_on_reviewed_route.v1",
+      "verification": "visual_review",
+      "reviewer": "v5 offline PDF source audit",
+      "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+      "page": 24,
+      "dpi": 200,
+      "render_sha256": "06f22664bbc5d98839fed676dd2adae12feb8a82c0a54c745fa052b85a3d2d35",
+      "crop_bbox_px": [350, 430, 1960, 860],
+      "evidence": [{"text": "Проект.ВЛИ 0,4 кВ Л.1 от СТП-80188", "bbox_px": [760, 445, 1115, 478]}],
+      "label_evidence": {
+        "p24:visual_review:support_label_n1": {"text": "№1", "bbox_px": [1050, 740, 1130, 810]},
+        "p24:visual_review:support_label_n2": {"text": "№2", "bbox_px": [1310, 740, 1395, 810]},
+        "p24:visual_review:support_label_n4": {"text": "№4", "bbox_px": [1860, 740, 1945, 810]}
+      }
+    },
+    {
+      "relation_type": "support_on_reviewed_route.v1",
+      "verification": "visual_review",
+      "reviewer": "v5 offline PDF source audit",
+      "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+      "page": 25,
+      "dpi": 200,
+      "render_sha256": "2bd750a46b5ec317d1faf041a85a53fb14249b54bac710ded4c30e2f0d7e0f5f",
+      "crop_bbox_px": [380, 570, 2710, 1210],
+      "evidence": [{"text": "Проект.ВЛИ 0,4 кВ Л.1 от СТП-80188", "bbox_px": [1000, 575, 1510, 614]}],
+      "label_evidence": {
+        "p25:visual_review:support_label_n1": {"text": "№1", "bbox_px": [1400, 1025, 1510, 1150]},
+        "p25:visual_review:support_label_n2": {"text": "№2", "bbox_px": [1795, 1025, 1905, 1150]},
+        "p25:visual_review:support_label_n4": {"text": "№4", "bbox_px": [2585, 1020, 2705, 1155]},
+        "p25:ocr:75": {"text": "№1", "bbox_px": [1448, 1091, 1489, 1113]},
+        "p25:ocr:76": {"text": "№2", "bbox_px": [1841, 1091, 1886, 1113]},
+        "p25:ocr:78": {"text": "№4", "bbox_px": [2639, 1100, 2681, 1122]}
+      }
+    }
+  ]
+}

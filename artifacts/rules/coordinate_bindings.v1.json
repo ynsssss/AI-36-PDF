@@ -1,0 +1,165 @@
+{
+  "schema_version": "1.0.0",
+  "bindings": [
+    {
+      "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594",
+      "page": 29,
+      "entity_id": "support:plan:1",
+      "render_sha256": "64768f1a8e67b4a22ec967f9de6162b5f48abe9359ff33d272bb18373b66eaf4",
+      "dpi": 150,
+      "evidence": [
+        {
+          "role": "x",
+          "text": "X=1294806.33",
+          "bbox_px": [
+            872.0,
+            332.0,
+            1160.0,
+            396.0
+          ]
+        },
+        {
+          "role": "y",
+          "text": "Y=466284.92",
+          "bbox_px": [
+            860.0,
+            375.0,
+            1141.0,
+            439.0
+          ]
+        },
+        {
+          "role": "label",
+          "text": "№1 П11",
+          "bbox_px": [
+            562.0,
+            740.0,
+            721.0,
+            795.0
+          ]
+        }
+      ],
+      "verification": "Visual inspection of coordinate leader and support-label leader to the same drawn pole on the original page; not nearest-label inference. No CRS or axis swap inferred."
+    },
+    {
+      "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594",
+      "page": 29,
+      "entity_id": "support:plan:2",
+      "render_sha256": "64768f1a8e67b4a22ec967f9de6162b5f48abe9359ff33d272bb18373b66eaf4",
+      "dpi": 150,
+      "evidence": [
+        {
+          "role": "x",
+          "text": "X=1294824.97",
+          "bbox_px": [
+            1186.0,
+            360.0,
+            1462.0,
+            408.0
+          ]
+        },
+        {
+          "role": "y",
+          "text": "Y=466284.26",
+          "bbox_px": [
+            1171.0,
+            407.0,
+            1447.0,
+            455.0
+          ]
+        },
+        {
+          "role": "label",
+          "text": "№2 P11",
+          "bbox_px": [
+            780.0,
+            744.0,
+            946.0,
+            799.0
+          ]
+        }
+      ],
+      "verification": "Visual inspection of coordinate leader and support-label leader to the same drawn pole on the original page; not nearest-label inference. No CRS or axis swap inferred."
+    },
+    {
+      "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594",
+      "page": 31,
+      "entity_id": "support:plan:1",
+      "render_sha256": "1c71677bb676fb10dd85323707a7e79b43b9911a7a704026213740707e87902d",
+      "dpi": 150,
+      "evidence": [
+        {
+          "role": "x",
+          "text": "X=1294806.33",
+          "bbox_px": [
+            611.0,
+            235.0,
+            814.0,
+            277.0
+          ]
+        },
+        {
+          "role": "y",
+          "text": "Y=466284.92",
+          "bbox_px": [
+            605.0,
+            268.0,
+            798.0,
+            313.0
+          ]
+        },
+        {
+          "role": "label",
+          "text": "№º1 P11",
+          "bbox_px": [
+            389.0,
+            520.0,
+            502.0,
+            562.0
+          ]
+        }
+      ],
+      "verification": "Visual inspection of coordinate leader and support-label leader to the same drawn pole on the original page; not nearest-label inference. No CRS or axis swap inferred."
+    },
+    {
+      "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594",
+      "page": 31,
+      "entity_id": "support:plan:2",
+      "render_sha256": "1c71677bb676fb10dd85323707a7e79b43b9911a7a704026213740707e87902d",
+      "dpi": 150,
+      "evidence": [
+        {
+          "role": "x",
+          "text": "X=1294824.97",
+          "bbox_px": [
+            825.0,
+            249.0,
+            1031.0,
+            294.0
+          ]
+        },
+        {
+          "role": "y",
+          "text": "Y=466284.26",
+          "bbox_px": [
+            822.0,
+            282.0,
+            1017.0,
+            327.0
+          ]
+        },
+        {
+          "role": "label",
+          "text": "N2П11",
+          "bbox_px": [
+            540.0,
+            523.0,
+            660.0,
+            565.0
+          ]
+        }
+      ],
+      "verification": "Visual inspection of coordinate leader and support-label leader to the same drawn pole on the original page; not nearest-label inference. No CRS or axis swap inferred."
+    }
+  ]
+}

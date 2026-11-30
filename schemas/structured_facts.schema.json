@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai36-pdf:structured-facts:1.0",
+  "title": "AI-36-PDF structured facts",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "document", "facts", "derivations", "review_issues"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "document": {"$ref": "urn:ai36-pdf:extracted-document:1.0#/properties/document"},
+    "project_metadata": {"$ref": "urn:ai36-pdf:project-metadata:1.0.0"},
+    "applied_customer_decisions": {"type": "array", "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision_id", "answer_number", "source_document", "scope",
+                   "rule_ids", "rules", "applicable_pages"],
+      "properties": {
+        "decision_id": {"type": "string", "minLength": 1},
+        "answer_number": {"type": "integer", "minimum": 1},
+        "source_document": {"type": "string", "minLength": 1},
+        "scope": {"type": "object"},
+        "rule_ids": {"type": "array", "minItems": 1,
+                      "items": {"type": "string", "minLength": 1}},
+        "rules": {"type": "array", "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rule_id", "outcome", "statement"],
+          "properties": {
+            "rule_id": {"type": "string", "minLength": 1},
+            "outcome": {"enum": ["confirmed", "limited", "open"]},
+            "statement": {"type": "string", "minLength": 1},
+            "field_keys": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+            "field_key_prefixes": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+            "release_condition": {"enum": ["valid_project_coordinate_metadata"]}
+          }
+        }},
+        "applicable_pages": {"type": "array", "uniqueItems": true,
+                              "items": {"type": "integer", "minimum": 1}}
+      }
+    }},
+    "facts": {"type": "array", "items": {
+      "type": "object",
+      "required": ["fact_id", "field_key", "entity_id", "status", "raw_value", "normalized_value", "unit", "provenance", "candidates"],
+      "properties": {
+        "fact_id": {"type": "string", "minLength": 1},
+        "field_key": {"type": "string", "minLength": 1},
+        "entity_id": {"type": ["string", "null"]},
+        "status": {"enum": ["present", "derived", "not_found", "not_applicable", "conflict", "unresolved"]},
+        "raw_value": {},
+        "normalized_value": {"type": ["string", "number", "boolean", "null"]},
+        "unit": {"type": ["string", "null"]},
+        "provenance": {"type": "array", "items": {"$ref": "urn:ai36-pdf:extracted-document:1.0#/properties/fact_groups/items/properties/candidates/items/properties/provenance/items"}},
+        "candidates": {"$ref": "urn:ai36-pdf:extracted-document:1.0#/properties/fact_groups/items/properties/candidates"},
+        "resolution": {"$ref": "urn:ai36-pdf:extracted-document:1.0#/properties/fact_groups/items/properties/resolution"},
+        "derivation_id": {"type": ["string", "null"]}
+      }
+    }},
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entity_id", "entity_type", "document_sha256", "parent_entity_id",
+                     "status", "identifiers", "source_labels", "evidence_fact_ids"],
+        "properties": {
+          "entity_id": {"type": "string", "minLength": 1},
+          "entity_type": {"enum": ["project", "line", "support", "equipment", "material",
+                                     "unbound_component", "unresolved_reference"]},
+          "document_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "parent_entity_id": {"type": ["string", "null"]},
+          "status": {"enum": ["identified", "provisional", "unresolved"]},
+          "identifiers": {"type": "array", "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value", "status"],
+            "properties": {
+              "kind": {"type": "string", "minLength": 1},
+              "value": {"type": "string", "minLength": 1},
+              "status": {"enum": ["confirmed", "unresolved"]}
+            }
+          }},
+          "source_labels": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "evidence_fact_ids": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
+    "unbound_components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entity_id", "entity_type", "is_aggregate", "document_sha256",
+                     "source_page", "source_labels", "parent_entity_id", "binding_status",
+                     "status", "unbound_reason", "raw_rows", "evidence"],
+        "properties": {
+          "entity_id": {"type": "string", "minLength": 1},
+          "entity_type": {"const": "unbound_component"},
+          "is_aggregate": {"const": true},
+          "document_sha256": {"type": ["string", "null"]},
+          "source_page": {"type": "integer", "minimum": 1},
+          "source_labels": {"type": "array", "minItems": 1,
+                             "items": {"type": "string", "minLength": 1}},
+          "parent_entity_id": {"const": null},
+          "binding_status": {"const": "unbound"},
+          "status": {"const": "unresolved"},
+          "unbound_reason": {
+            "enum": ["aggregate_specification_without_support_matrix",
+                     "support_type_without_individual_parent",
+                     "support_reference_without_individual_parent",
+                     "support_category_without_individual_parent"]
+          },
+          "raw_rows": {"type": "array", "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["table_id", "row_index", "values", "table_status"],
+            "properties": {
+              "table_id": {"type": "string", "minLength": 1},
+              "row_index": {"type": "integer", "minimum": 0},
+              "values": {"type": "object"},
+              "table_status": {"type": "string", "minLength": 1}
+            }
+          }},
+          "evidence": {"type": "array", "minItems": 1, "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["page", "source", "raw_text"],
+            "properties": {
+              "page": {"type": "integer", "minimum": 1},
+              "source": {"enum": ["native_text", "ocr"]},
+              "raw_text": {"type": "string", "minLength": 1},
+              "block_index": {"type": "integer", "minimum": 0},
+              "bbox_px": {"$ref": "urn:ai36-pdf:extracted-document:1.0#/$defs/bbox"},
+              "bbox_pt": {"$ref": "urn:ai36-pdf:extracted-document:1.0#/$defs/bbox"},
+              "engine": {"type": "string", "minLength": 1},
+              "source_status": {"type": "string"}
+            }
+          }}
+        }
+      }
+    },
+    "derivations": {"type": "array", "items": {
+      "type": "object",
+      "required": ["derivation_id", "formula_id", "formula_version", "expression", "inputs", "output_value", "output_unit"],
+      "properties": {
+        "derivation_id": {"type": "string", "minLength": 1},
+        "formula_id": {"type": "string", "minLength": 1},
+        "formula_version": {"type": "string"},
+        "expression": {"type": "string"},
+        "inputs": {"type": "object"},
+        "output_value": {"type": "string"},
+        "output_unit": {"type": "string"}
+      }
+    }},
+    "review_issues": {"type": "array", "items": {"type": "object"}}
+  }
+}

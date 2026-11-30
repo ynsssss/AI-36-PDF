@@ -1,0 +1,755 @@
+"""Read engineering facts from prepared PDF layout without performing I/O.
+
+Composite blocks keep their original block citation, never fabricated cell boxes.
+Unbound quantities describe the table or construction, not a feeder inferred
+from voltage. The parser does not resolve conflicting readings or export them.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+import math
+import re
+
+from . import connection_power
+
+
+_NUM = r'[0-9]+(?:\s*[.,]\s*[0-9]+)?'
+_LINE = rf'(?P<kind>ВЛ[ЗИ3]?|КЛ)\s*[-–—]?\s*(?P<voltage>{_NUM})\s*кВ\b'
+_STATION = r'(?:СТП|КТП|ТП)'
+_STATION_NUMBER = r'[0-9]+(?:/[0-9]+)?'
+_STATION_START = re.compile(
+    rf'^\s*(?:[▪•]|\d+[.)])?\s*(?:установка|монтаж|проектируемая)\s+(?:проектируемой\s+)?(?P<kind>{_STATION})\b', re.I)
+_STATION_STOP = re.compile(r'\b(?:не\s+предусмотр\w*|не\s+требуется|или|либо|демонтаж\w*|существующ\w*)\b', re.I)
+_TITLE_TEP = re.compile(r'(?:таблица\s+\d+\s*[.:-]?\s*)?(?:(?:основные\s+)?технико[-– ]экономические\s+показатели(?:\s+объекта|\s+проекта)?|ТЭП)\s*[:.]?', re.I)
+_TITLE_LEDGER = re.compile(r'(?:сводная\s+)?ведомость опор\s*[:.]?', re.I)
+_TEP_HEADER = re.compile(r'(?:№|N)\s*п\s*/\s*п\.?\s+наименование(?:\s+(?:характеристики|показателя))?\s+(?P<columns>.+)', re.I)
+_UNIT_HEADER = r'(?:единица\s+измерения|ед\.?\s*изм\.?)'
+_QTY_HEADER = r'(?:кол\s*[-–]?\s*во|кол\.?|количество|значение)'
+_LEDGER_HEADER = re.compile(r'(?:№|N)\s*опор\s+тип\s+опоры,?\s+(?:лист\s+типового\s+проекта\s+)?наименование\s+кол\.?', re.I)
+_LEDGER_TOTAL = re.compile(r'всего\s+опор\s*:?\s*(\d+)', re.I)
+_POS = re.compile(r'\d+[.)]?')
+_UNIT = re.compile(r'(?:км|м|шт|кв|ква|квт)\.?', re.I)
+_LENGTH = re.compile(rf'^строительная\s+длина\s+(?P<label>{_LINE}.*)$', re.I)
+_SUPPORT = re.compile(rf'^(?:установка\s+)?(?P<type>(?:одно|двух|тр[её]х|четыр[её]х)стоечных)\s+опор\s+(?P<label>(?:{_LINE}|{_NUM}\s*кВ\b).*)$', re.I)
+_CONDUCTOR = re.compile(r'^провод\s+(?:марки\s+)?(?P<mark>\S.+?)(?:\s+(?P<condition>в\s+\d+\s+нитк\w*))?$', re.I)
+_BAD_CONDUCTOR_GLYPH = re.compile(r'(?<=\d)\s*[^\W\d_A-Za-zА-Яа-яЁё]\s*(?=\d)|[\ufffd\ue000-\uf8ff]')
+_LIST = re.compile(r'\d+(?:\s*,\s*\d+)*')
+_MARK = re.compile(r'[А-ЯЁA-Z][А-ЯЁA-Z0-9-]*\d[А-ЯЁA-Z0-9*.-]*(?:\s+\d+\s*°)?', re.I)
+_ANGLE_SUFFIX = re.compile(r'\s+(\d+)\s*°$')
+_POST_PREFIXES = {'одно': 1, 'двух': 2, 'трех': 3, 'четырех': 4}
+_COMPONENT = r'[а-яёa-z]+[- ]?\d+(?:[-.,]\d+)*'
+_POST_DESCRIPTION = re.compile(
+    r'(?P<kind>(?:(?:угловая|анкерная|промежуточная|концевая) )*)'
+    r'(?P<number>одно|двух|тр[её]х|четыр[её]х)стоечная(?: опора)?'
+    r'(?: \((?:один (?:укос )?(?:анкерный|спаренный))(?:, один (?:укос )?(?:анкерный|спаренный))*\))?'
+    rf'(?: на базе (?:стоек|стойки) (?P<posts>{_COMPONENT}(?:, стойки {_COMPONENT})*)'
+    rf'(?:,? с применением (?:одной )?траверсы {_COMPONENT}(?: и оголовка {_COMPONENT})?)?)?\.?', re.I)
+
+# Native ВОР tables are read as rows, never as one continuous raw quotation.
+# A row is accepted only when the title/header/geometry and the four explicit
+# cells (position, name, unit, quantity) agree; totals, materials and composite
+# units are outside this bounded contract.
+_VOR_TITLE = re.compile(
+    r'^(?:\d+\s*)?ведомость\s+объ[её]мов\s+работ(?:\s*\((?:начало|окончание)\))?$', re.I)
+_VOR_HEADER = ('№', 'п/п', 'наименование', 'ед', 'изм', 'количество', 'примечания')
+_VOR_SECTION = re.compile(
+    r'^(?P<kind>(?:строительн\w*|монтажн\w*|пусконаладочн\w*|ремонтн\w*|'
+    r'строительно-монтажн\w*))\s+работы(?:\s+(?P<object>.+))?$', re.I)
+_VOR_UNITS = {'шт': 'шт', 'м': 'м', 'км': 'км', 'компл': 'компл', 'ед': 'ед',
+              'м2': 'м2', 'м3': 'м3', 'т': 'т', 'кг': 'кг', 'упак': 'упак'}
+
+
+def _explicit_support_attributes(match):
+    attributes = {}
+    kind = match['kind'].strip()
+    if kind and ' ' not in kind:
+        attributes['support.kind'] = kind
+        if kind.casefold()=='анкерная':  # modifies the support, not a brace
+            attributes['support.anchor_required'] = 'Да'
+    mark = match['posts'] or ''
+    if re.fullmatch(r'СВЗ?[- ]?\d+(?:[-.,]\d+)+', mark, re.I):
+        attributes['support.pole_mark'] = mark  # preserve the actual designation
+    return attributes
+
+
+@dataclass(frozen=True)
+class _Block:
+    ref: str
+    raw: str
+    box: tuple
+    indexed: bool
+
+    @property
+    def text(self):
+        return ' '.join(self.raw.split())
+
+    @property
+    def lines(self):
+        return [line.strip() for line in self.raw.splitlines() if line.strip()]
+
+    @property
+    def height(self):
+        return (self.box[3] - self.box[1]) / max(len(self.lines), 1)
+
+    @property
+    def y(self):
+        return (self.box[1] + self.box[3]) / 2
+
+
+def _blocks(page, method, index):
+    box_key = 'bbox_pt' if method == 'native_text' else 'bbox_px'
+    blocks = []
+    for i, block in enumerate((page.get(method) or {}).get('blocks', ())):
+        box = block.get(box_key)
+        if not box or len(box) != 4 or box[0] >= box[2] or box[1] >= box[3]:
+            continue
+        ref = f'p{page["page"]}:{method}:{i}'
+        record = index.get(ref) or {}
+        raw = block['text']
+        blocks.append(_Block(ref, raw, tuple(box), record.get('text') == raw
+                             and record.get('page') == page['page'] and record.get('method') == method))
+    return sorted(blocks, key=lambda b: (b.box[1], b.box[0], b.ref))
+
+
+def _amount(token, integer=False):
+    token = re.sub(r'\s+', '', token)
+    if not re.fullmatch(r'[0-9]+' if integer else _NUM, token):
+        return None
+    number = Decimal(token.replace(',', '.'))
+    if not number.is_finite() or number <= 0:
+        return None
+    if number == number.to_integral_value():
+        return int(number)
+    value = float(number)
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def _site(label, anchor, sheet=None):
+    return label, f'local:{anchor}', sheet
+
+
+def _voltage(token):
+    return re.sub(r'\s+', '', token).replace('.', ',')
+
+
+def _sheet(voltage, kind='ВЛ'):
+    return {'0,4': f'{kind}-0,4кВ', '6': f'{kind}-6-10кВ', '10': f'{kind}-6-10кВ'}.get(voltage)
+
+
+def _route_key(text):
+    text = re.sub(rf'^(?:одноцепные|двухцепные)\s+', '', text, flags=re.I)
+    line = re.match(_LINE, text, re.I)
+    if not line:
+        return None
+    # No substring match: the full remainder (feeder, supply, endpoint if any)
+    # must match, with only designation punctuation/spacing normalized.
+    tail = text[line.end():].strip()
+    if not (re.search(r'(?<![\w])(?:[лф]\.?|линия|фидер)\s*№?\s*\d', tail, re.I)
+            and re.search(r'\b(?:[КС]?ТП|ПС)\s*[-№]?\s*\w', tail, re.I)):
+        return None
+    return (line['kind'][:2].upper(), _voltage(line['voltage']),
+            tuple(re.findall(r'[\w]+(?:[/][0-9]+)?', tail.casefold())))
+
+
+def _route(label, routes):
+    key = _route_key(label)
+    if key is None:
+        return None
+    matches = {(r['name'], r['id'], r.get('sheet')) for r in routes if _route_key(r['name']) == key}
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
+def _fact(owner, field, role, value, unit, blocks, *, raw=None, condition=None, withheld_reason=None):
+    if value is None or not all(b.indexed for b in blocks):
+        return None
+    label, owner_id, sheet = owner
+    row = dict(owner=label, owner_id=owner_id, sheet=sheet, field=field, role=role,
+               value=value, unit=unit, raw=raw if raw is not None else '\n'.join(b.raw for b in blocks),
+               refs=list(dict.fromkeys(b.ref for b in blocks)))
+    if condition:
+        row['condition'] = condition
+    if withheld_reason:
+        row['withheld_reason'] = withheld_reason
+    return row
+
+
+def _station(kind, number):
+    return _site(f'{kind} №{number}', f'station:{kind}:{number}')
+
+
+def _stations(blocks):
+    for block in blocks:
+        for i, line in enumerate(block.lines):
+            start = _STATION_START.match(line)
+            if not start:
+                continue
+            tail = line[start.end():]
+            if not tail.strip() or re.match(r'^\s*[-–—№]\s*' + _STATION_NUMBER + r'\s*$', tail):
+                if i + 1 < len(block.lines) and re.match(r'^\s*\d.*?\s*кВ', block.lines[i + 1], re.I):
+                    tail += '\n' + block.lines[i + 1]
+            if _STATION_STOP.search(tail) or re.search(rf'\b{_STATION}\b', tail, re.I):
+                continue
+            prefix = re.match(rf'\s*(?:[-–—]|№)\s*({_STATION_NUMBER})(?![\w/])', tail)
+            ratio = re.search(rf'({_NUM})\s*/\s*({_NUM})\s*кВ\b', tail, re.I)
+            power = re.search(rf'({_NUM})\s*кВА\b', tail, re.I)
+            suffix = re.match(rf'\s*№\s*({_STATION_NUMBER})(?![\w/])', tail[power.end():]) if power else None
+            if prefix and suffix and prefix[1] != suffix[1]:
+                continue
+            number = prefix or suffix
+            if not number and not (power or ratio):
+                continue
+            kind = start['kind'].upper()
+            owner = _station(kind, number[1]) if number else _site(kind, f'station:{block.ref}:{i}')
+            mnemonic = re.search(r'\bмнемокод\s*[:№]?\s*(\d+)\b', tail, re.I)
+            yield kind, owner, block, [
+                _fact(owner, 'Номер подстанции', 'station.number', number[1], None, [block], raw=number[0]) if number else None,
+                _fact(owner, 'Номинальное напряжение ВН/НН', 'station.voltage_ratio',
+                      '/'.join(map(_voltage, ratio.groups())), 'кВ', [block], raw=ratio[0]) if ratio else None,
+                _fact(owner, 'Мощность подстанции', 'station.power_kva', _amount(power[1]), 'кВА', [block], raw=power[0]) if power else None,
+                _fact(owner, 'Мнемокод', 'station.mnemonic', mnemonic[1], None, [block], raw=mnemonic[0]) if mnemonic else None,
+            ]
+
+
+def _tep_order(text):
+    header = _TEP_HEADER.fullmatch(text)
+    if header:
+        for first, second, unit_first in ((_UNIT_HEADER, _QTY_HEADER, True), (_QTY_HEADER, _UNIT_HEADER, False)):
+            if re.fullmatch(rf'{first}\s+{second}(?:\s+примечание)?', header['columns'], re.I):
+                return unit_first
+    return None
+
+
+def _tables(blocks):
+    """Pair a title with a unique nearby, horizontally coincident header."""
+    for title in blocks:
+        tep = bool(_TITLE_TEP.fullmatch(title.text))
+        if not tep and not _TITLE_LEDGER.fullmatch(title.text):
+            continue
+        headers = [b for b in blocks if 0 <= b.box[1] - title.box[3] <= 4 * title.height
+                   and b.box[0] <= (title.box[0] + title.box[2]) / 2 <= b.box[2]
+                   and (_tep_order(b.text) is not None if tep else _LEDGER_HEADER.fullmatch(b.text))]
+        if len(headers) != 1:
+            continue
+        header, = headers
+        h = header.height
+        body = [b for b in blocks if b.box[1] >= header.box[3] - h / 8
+                and b.box[0] >= header.box[0] - (4 if tep else 7) * h and b.box[2] <= header.box[2] + h]
+        yield tep, title, header, body
+
+
+def _tep_cells(block, unit_first):
+    lines = block.lines
+    if len(lines) < 3 or not _POS.fullmatch(lines[0]):
+        return None
+    for i in range(2, len(lines)):
+        if not _UNIT.fullmatch(lines[i]):
+            continue
+        qty = i + (1 if unit_first else -1)
+        name_end = min(i, qty)
+        if name_end > 1 and qty < len(lines) and re.fullmatch(_NUM, lines[qty]):
+            trailing = lines[max(i, qty) + 1:]
+            # Refuse blocks containing more than one apparent value cell.
+            if trailing and any(re.fullmatch(_NUM, line) for line in trailing):
+                return None
+            return (' '.join(lines[1:name_end]), lines[qty], lines[i].casefold().rstrip('.'),
+                    ' '.join(trailing) or None)
+    if len(lines) == 3 and re.fullmatch(r'[IVX]+', lines[2]):
+        return lines[1], lines[2], None, None
+    return None
+
+
+def _tep_facts(title, header, body, routes, stations):
+    base = [title, header]
+    unit_first = _tep_order(header.text)
+    project = _site('Технико-экономические показатели', title.ref)
+    active = None
+    prior = header
+    previous_position = None
+    for row in body:
+        if (not row.lines or not _POS.fullmatch(row.lines[0])
+                or row.box[1] - prior.box[3] > 4 * max(header.height, row.height)):
+            break
+        position = int(row.lines[0].rstrip('.)'))
+        if previous_position is not None and position != previous_position + 1:
+            break
+        previous_position, prior = position, row
+        cells = _tep_cells(row, unit_first)
+        if not cells:
+            active = None
+            continue
+        name, token, unit, note = cells
+        blocks = [*base, row]
+        value = _amount(token, unit == 'шт')
+        station = re.fullmatch(rf'мощность\s+({_STATION})(?:\s*[-№]\s*({_STATION_NUMBER}))?', name, re.I)
+        construction = _LENGTH.fullmatch(name)
+        support = _SUPPORT.fullmatch(name)
+        conductor = _CONDUCTOR.fullmatch(name)
+        if station and unit == 'ква':
+            active = None
+            kind = station[1].upper()
+            owner = _station(kind, station[2]) if station[2] else _site(kind, f'{title.ref}:station:{kind}')
+            if not station[2]:
+                context = [(o, b) for k, o, b, _ in stations if k == kind and b.box[3] <= title.box[1]
+                           and b.box[0] < header.box[2] and b.box[2] > header.box[0]]
+                if len({o for o, _ in context}) == 1:
+                    owner, source = context[-1]
+                    blocks = [*base, source, row]
+            yield _fact(owner, 'Мощность подстанции', 'station.power_kva', value, 'кВА', blocks, raw=row.raw, condition=note)
+        elif construction and unit in {'м', 'км'}:
+            voltage = _voltage(construction['voltage'])
+            label = construction['label']
+            kind = construction['kind'][:2].upper()
+            owner = _route(label, routes) or _site(label, f'{title.ref}:line:{label.casefold()}', _sheet(voltage, kind))
+            active = (label, voltage, row)
+            yield _fact(owner, 'Строительная длина', 'length.construction_m', _metres(token, unit), 'м', blocks, raw=row.raw, condition=note)
+        elif support and unit == 'шт':
+            voltage_token = re.search(rf'{_NUM}(?=\s*кВ\b)', support['label'], re.I)
+            assert voltage_token is not None  # the support grammar requires it
+            voltage = _voltage(voltage_token[0])
+            construction_type = support['type'].casefold().replace('ё', 'е')
+            route = _route(support['label'], routes)
+            scope = route[1] if route else f'{title.ref}:support:{support["label"].casefold()}'
+            owner = _site(name, f'{scope}:{construction_type}', route[2] if route else _sheet(voltage))
+            if active:
+                group_label, group_voltage, _ = active
+                named = _route_key(support['label'])
+                # A same-voltage row naming another feeder is a scope break.
+                if voltage != group_voltage or (named and named != _route_key(group_label)):
+                    active = None
+            yield _fact(owner, 'Количество опор по конструкции', 'support.count', value, 'шт', blocks, raw=row.raw, condition=note)
+        elif conductor and unit in {'м', 'км'}:
+            # The contiguous TEP group gives a measurement scope, not proof
+            # that an aggregate conductor row belongs to an external circuit.
+            owner = project
+            if active:
+                label, voltage, group_row = active
+                owner = _site(label, f'{title.ref}:conductor:{group_row.ref}', _sheet(voltage))
+                blocks = [*base, group_row, row]
+            condition = '; '.join(filter(None, (conductor['condition'], note))) or None
+            yield _fact(owner, 'Длина провода по ТЭП', 'conductor.length_m', _metres(token, unit), 'м', blocks, raw=row.raw, condition=condition)
+            mark = conductor['mark']
+            withheld = ('В текстовом слое повреждён символ марки; требуется сверка PDF.'
+                        if _BAD_CONDUCTOR_GLYPH.search(mark) else None)
+            yield _fact(owner,'Марка провода по ТЭП','conductor.mark',mark,None,blocks,
+                        raw=row.raw,condition=condition,withheld_reason=withheld)
+        else:
+            active = None
+            fields = {'заявленная мощность': ('Заявленная мощность', 'project.requested_power_kw', 'квт', 'кВт'),
+                      'уровень напряжения': ('Уровень напряжения', 'project.connection_voltage_kv', 'кв', 'кВ'),
+                      'категория надежности': ('Категория надёжности', 'project.reliability_category', None, None)}
+            spec = fields.get(name.casefold().replace('ё', 'е'))
+            if spec and unit == spec[2]:
+                field, role, _, display_unit = spec
+                yield _fact(project, field, role, token if unit is None else value, display_unit, blocks, raw=row.raw, condition=note)
+
+
+def _metres(token, unit):
+    amount = _amount(token)
+    if amount is None or unit == 'м':
+        return amount
+    return _amount(format(Decimal(re.sub(r'\s+', '', token).replace(',', '.')).scaleb(3), 'f'))
+
+
+def _ledger_facts(title, header, body, routes):
+    h = header.height
+    # Require an explicit inventory group immediately below this header and
+    # follow the table only to its own footer (never to the next schedule).
+    if not body:
+        return
+    group = body[0]
+    line = re.fullmatch(rf'(?:(?:одноцепные|двухцепные)\s+)?{_LINE}(?:\s+.*)?', group.text, re.I)
+    if not line or group.box[1] - header.box[3] > 4 * h:
+        return
+    route = _route(group.text, routes)
+    owner = _site(group.text, f'{title.ref}:ledger', route[2] if route else _sheet(_voltage(line['voltage'])))
+    base = [title, header, group]
+    footer = None
+    content = []
+    for b in body[1:]:
+        if re.match(r'^(?:сводная\s+)?ведомость\b', b.text, re.I):
+            break
+        total = _LEDGER_TOTAL.fullmatch(b.text)
+        if total:
+            footer = b, total[1]
+            break
+        content.append(b)
+    if not footer:
+        return
+    end, total = footer
+    anchors = [b for b in content if len(b.lines) >= 2 and _LIST.fullmatch(b.lines[0]) and _MARK.fullmatch(b.lines[1])
+               and b.box[0] < group.box[0] and b.box[2] < header.box[2] - 3 * h]
+    assigned = {}
+    rows = []
+    for anchor in anchors:
+        numbers = [int(n) for n in anchor.lines[0].split(',')]
+        mark = anchor.lines[1]
+        if 0 in numbers or len(set(numbers)) != len(numbers):
+            continue
+        for number in numbers:
+            assigned.setdefault(number, set()).add(anchor.ref)
+        # Require overlap with exactly one anchor and a separate right-hand
+        # description column. The count must end at the header's count edge.
+        right = [b for b in content if b.box[0] >= anchor.box[2] and anchor.box[1] < b.y < anchor.box[3]
+                 and sum(a.box[1] < b.y < a.box[3] for a in anchors) == 1]
+        descriptions = [b for b in right if re.search(r'[А-ЯЁа-яё]', b.text)]
+        if len(descriptions) != 1:
+            continue
+        description, = descriptions
+        candidates = [b for b in right if abs(b.box[2] - header.box[2]) <= 2 * h
+                      and re.fullmatch(r'\d+', b.lines[-1])
+                      and (b is description or b.box[0] >= description.box[2])]
+        if len(candidates) != 1:
+            continue
+        count, = candidates
+        quantity = _amount(count.lines[-1], integer=True)
+        if quantity != len(numbers):
+            continue
+        reading = [anchor, description] + ([count] if count is not description else [])
+        rows.append((numbers, mark, quantity, reading))
+    unique_total = not any(len(refs) > 1 for refs in assigned.values()) and len(assigned) == int(total)
+    if unique_total:
+        yield _fact(owner, 'Всего опор по ведомости', 'support.total_count', _amount(total, True), 'шт', [*base, end], raw=end.raw)
+    # A row's object quantity checks its enumeration, not its number of posts.
+    # For this additional property require the parsed rows to reconcile to the footer.
+    complete = (unique_total and len(rows) == len(anchors) and sum(r[2] for r in rows) == int(total)
+                and end.indexed and all(b.indexed for b in content))
+    for numbers, mark, quantity, reading in rows:
+        if any(len(assigned[n]) > 1 for n in numbers):
+            continue
+        anchor = reading[0]
+        angle = _ANGLE_SUFFIX.search(mark)
+        base_mark = mark[:angle.start()] if angle else mark
+        variant = _site(f'{group.text} — {base_mark} (опоры {anchor.lines[0]})', f'{anchor.ref}:support', owner[2])
+        refs = [*base, *reading]
+        raw = '\n'.join(b.raw for b in reading)
+        yield _fact(variant, 'Марка опоры', 'support.mark', base_mark, None, refs, raw=raw)
+        yield _fact(variant, 'Количество опор по марке', 'support.count', quantity, 'шт', refs, raw=raw)
+        if complete:
+            description = reading[1].lines
+            if len(reading) == 2:  # final line of composite description is its quantity cell
+                description = description[:-1]
+            match = _POST_DESCRIPTION.fullmatch(' '.join(description))
+            if match:
+                fact = _fact(variant, 'Количество стоек на одну опору', 'support.pole_count',
+                             _POST_PREFIXES[match['number'].casefold().replace('ё','е')], 'шт', [*refs, end], raw=raw,
+                             condition='На каждую указанную опору по этой ведомости; не итог по строке.')
+                if fact:
+                    yield dict(fact, support_numbers=numbers, support_attributes=_explicit_support_attributes(match))
+        if angle:
+            withheld = ('Ведомость указывает один угол для группы; угол каждой опоры по этой строке не установлен.'
+                        if len(numbers)>1 else None)
+            yield _fact(variant, 'Угол по ведомости', 'support.angle_deg', int(angle[1]), '°', refs,
+                        raw=raw, withheld_reason=withheld)
+
+
+def _vor_slug(text):
+    return re.sub(r'[^0-9a-zа-яё]+', '-', text.casefold().replace('ё', 'е')).strip('-')
+
+
+def _vor_header_lines(block):
+    return tuple(re.sub(r'\s+', ' ', line).strip().casefold().rstrip('.') for line in block.lines)
+
+
+def _vor_unit(text):
+    token = re.sub(r'\s+', '', text).casefold().replace('²', '2').replace('³', '3').rstrip('.')
+    return _VOR_UNITS.get(token)
+
+
+def _vor_name(text):
+    name = re.sub(r'^[-–—]\s*', '', text.strip())
+    name = re.sub(r'\s+', ' ', name).strip()
+    return name.rstrip(':').strip()
+
+
+def _vor_total(name):
+    folded = name.casefold().replace('ё', 'е')
+    return bool(re.search(r'\b(?:всего|итого|из\s+них|в\s+том\s+числе)\b', folded))
+
+
+def _vor_nonwork(section, name):
+    folded_section = (section or '').casefold().replace('ё', 'е')
+    folded_name = name.casefold().replace('ё', 'е')
+    return bool(re.search(r'\b(?:материал|оборудован)\w*', folded_section)
+                or re.match(r'^(?:материал|оборудован)\w*', folded_name))
+
+
+def _vor_row(block, section):
+    lines = block.lines
+    if len(lines) != 4:
+        return None
+    if not re.fullmatch(r'\d+[.)]?', lines[0].strip()):
+        return None
+    unit = _vor_unit(lines[2])
+    if not unit:
+        return None
+    amount = _amount(lines[3].strip(), integer=(unit == 'шт'))
+    if amount is None:
+        return None
+    name = _vor_name(lines[1])
+    if not name or _vor_total(name) or _vor_nonwork(section, name):
+        return None
+    return int(lines[0].strip().rstrip('.)')), name, amount, unit
+
+
+def _vor_tables(blocks):
+    headers = [b for b in blocks if _vor_header_lines(b) == _VOR_HEADER]
+    for header in headers:
+        titles = [b for b in blocks if b.box[3] <= header.box[1]
+                  and header.box[1] - b.box[3] <= 6 * header.height
+                  and b.box[0] <= (header.box[0] + header.box[2]) / 2 <= b.box[2]
+                  and _VOR_TITLE.fullmatch(b.text)]
+        if len(titles) != 1:
+            continue
+        title = titles[0]
+        later = [b.box[1] for b in headers if b.box[1] > header.box[1] + 1]
+        bottom = min(later) if later else float('inf')
+        body = [b for b in blocks if b.box[1] >= header.box[3] - header.height / 8
+                and b.box[1] < bottom
+                and b.box[0] >= header.box[0] - 2 * header.height
+                and b.box[2] <= header.box[2] + 2 * header.height]
+        yield title, header, body
+
+
+def _vor_facts(blocks, index):
+    """Return one typed fact per proven native ВОР row.
+
+    The table region is bounded by its own title/header and the next header.
+    A row must have exactly four lines: position, name, simple unit, quantity.
+    Totals, material/equipment sections and composite units are intentionally
+    outside this contract.  Identical repeated rows merge citations; conflicting
+    readings stay visible but withhold the numeric value.
+    """
+    for title, header, body in _vor_tables(blocks):
+        section = None
+        section_block = None
+        entries = []
+        for block in sorted(body, key=lambda b: (b.box[1], b.box[0], b.ref)):
+            if _VOR_SECTION.fullmatch(block.text):
+                section = block.text
+                section_block = block
+                continue
+            if section is None:
+                continue
+            row = _vor_row(block, section)
+            if row is None:
+                continue
+            if not (title.indexed and header.indexed and section_block is not None
+                    and section_block.indexed and block.indexed):
+                continue
+            position, name, value, unit = row
+            entries.append((position, name, value, unit, block, section, section_block))
+        groups = {}
+        for entry in entries:
+            key = (re.sub(r'\s+', ' ', entry[5]).strip().casefold(), entry[0],
+                   re.sub(r'\s+', ' ', entry[1]).strip().casefold())
+            groups.setdefault(key, []).append(entry)
+        for rows in groups.values():
+            position, name = rows[0][0], rows[0][1]
+            section = rows[0][5]
+            section_block = rows[0][6]
+            distinct = {(row[2], row[3]) for row in rows}
+            refs = [title.ref, header.ref, section_block.ref]
+            refs.extend(row[4].ref for row in rows)
+            refs = list(dict.fromkeys(refs))
+            if not all(ref in index for ref in refs):
+                continue
+            label = f'Ведомость объёмов работ — {section} — поз. {position}'
+            owner_id = f'local:vor:{header.ref}:{_vor_slug(section)}:{position}:{_vor_slug(name)}'
+            proof = {'title_ref': title.ref, 'header_ref': header.ref, 'section_ref': section_block.ref,
+                     'row_refs': [row[4].ref for row in rows],
+                     'columns': ['position', 'name', 'unit', 'quantity'],
+                     'title': title.text, 'section': section, 'position': position, 'name': name,
+                     'header_box': list(header.box), 'row_box': list(rows[0][4].box)}
+            raw = '\n\n'.join(row[4].raw for row in rows)
+            if len(distinct) > 1:
+                yield {'owner': label, 'owner_id': owner_id, 'sheet': None, 'field': name,
+                       'role': 'work.table_quantity', 'value': None, 'unit': rows[0][3],
+                       'raw': raw, 'refs': refs,
+                       'withheld_reason': 'Конфликт чтений строки ведомости; значение не выбрано.',
+                       'conflict_values': [{'value': value, 'unit': unit}
+                                           for value, unit in sorted(distinct)],
+                       'proof': proof}
+            else:
+                value, unit = next(iter(distinct))
+                yield {'owner': label, 'owner_id': owner_id, 'sheet': None, 'field': name,
+                       'role': 'work.table_quantity', 'value': value, 'unit': unit,
+                       'raw': raw, 'refs': refs,
+                       'condition': 'Строка ведомости объёмов работ; не итог и не материал/оборудование.',
+                       'proof': proof}
+
+
+def _climate(blocks, tables):
+    by_ref = {b.ref:b for b in blocks if b.indexed}
+    labels = {'нормативная толщина стенки гололеда': ('Толщина стенки гололёда', 'climate.ice_thickness', 'мм'),
+              'нормативная скорость ветра': ('Скорость ветра', 'climate.wind_speed', 'м/с')}
+    for left in blocks:
+        if not left.indexed:
+            continue
+        page = left.ref.split(':')[0][1:]
+        owner = _site(f'Климатические условия, строка на с. {page}', 'climate:'+left.ref)
+        label = left.text.casefold().replace('ё','е')
+        if label in labels:
+            field, role, unit = labels[label]
+            matches = [(b, re.fullmatch(rf'({_NUM})\s*{unit}\.?', b.text, re.I)) for b in blocks
+                       if b.indexed and b.box[0] >= left.box[2] and abs(b.y-left.y) <= left.height*.55]
+            good = [(b,m) for b,m in matches if m is not None]
+            if len(good) == 1:
+                b,m = good[0]
+                yield _fact(owner,field,role,_amount(m[1]),unit,[left,b])
+        elif re.match(r'ра(?:йон|дон) климатических условий по\b', label):
+            # ТЭХ may wrap its left label onto a second line. OCR corrupts the
+            # first letters of «гололёду», but the whole ice/wind pair is required.
+            pair = r'(?:голол[её]ду|20лоледу)\s*/\s*ветру\.?'
+            if re.fullmatch(rf'ра(?:йон|дон) климатических условий по {pair}', label):
+                rightmost, bottom, proof = left.box[2], left.box[3], [left]
+            elif re.fullmatch(r'ра(?:йон|дон) климатических условий по', label):
+                tails = [b for b in blocks if b.indexed and b.box[0] >= left.box[0]
+                         and b.box[2] <= left.box[2]+left.height and 0 <= b.box[1]-left.box[3] <= left.height
+                         and re.fullmatch(pair,b.text,re.I)]
+                if len(tails) != 1:
+                    continue
+                tail = tails[0]
+                rightmost, bottom, proof = max(left.box[2],tail.box[2]), tail.box[3], [left,tail]
+            else:
+                continue
+            values = [(b,re.fullmatch(r'([1-9])\s*/\s*([1-9])',b.text)) for b in blocks
+                      if b.indexed and b.box[0] > rightmost and left.box[1] <= b.y <= bottom]
+            values = [(b,m) for b,m in values if m is not None]
+            if len(values) == 1:
+                b,m = values[0]
+                proof = [*proof,b]
+                scope = tables.get(frozenset(p.ref for p in proof))
+                if scope and all(r in by_ref for r in scope[1]):
+                    number, refs = scope
+                    owner = _site(f'Таблица характеристик по заданию №{number} (с. {page})', 'climate:'+refs[-1])
+                    proof = [*(by_ref[r] for r in refs),*proof]
+                limit = 'Значение строки; принадлежность конкретной линии не подтверждена.'
+                yield _fact(owner,'Район по гололёду','project.ice_district',int(m[1]),None,proof,condition=limit)
+                yield _fact(owner,'Район по ветру','project.wind_district',int(m[2]),None,proof,condition=limit)
+
+
+def _cabinet_facts(document, index):
+    from .cabinet_schedule import scoped_cabinet_rows
+    from .discovery import records_for_discovery
+
+    records = {r['evidence_id']: r for r in records_for_discovery(document)}
+    for row, volume, scope, _, narrative in scoped_cabinet_rows(records):
+        source = [*row['designation_blocks'], row['body']]
+        evidence = [*source, *row['geometry'], *scope, *narrative]
+        blocks = []
+        for item in evidence:
+            ref = item['evidence_id']
+            rec = index.get(ref, {})
+            indexed = (rec.get('text') == item['text'] and rec.get('page') == item['page']
+                       and rec.get('method') == item['source'])
+            blocks.append(_Block(ref, item['text'], tuple(item['bbox_px']), indexed))
+        owner = _site(f'Щит учёта — том №{volume}', f'cabinet:volume:{volume}')
+        reading = '\n'.join(r['text'] for r in source)
+        condition = 'По спецификации указанного тома; не привязано к отдельной опоре и не суммируется с монтажом.'
+        yield _fact(owner, 'Обозначение щита учёта', 'cabinet.designation', row['designation'], None,
+                    blocks, raw=reading, condition=condition)
+        yield _fact(owner, 'Количество щитов по спецификации', 'cabinet.specification_count', _amount(row['qty'], True),
+                    row['unit'], blocks, raw=reading, condition=condition)
+
+
+def _assignment_work_kind(blocks, digest):
+    """Read a numbered assignment item; its wording is not an object-view code."""
+    headings = [b for b in blocks if re.fullmatch(r'задание на проектирование(?: объекта)?', b.text, re.I)]
+    if len(headings) != 1:
+        return
+    title, = headings
+    lines = [(line, b) for b in blocks if b.box[1] >= title.box[3] for line in b.lines]
+    marker = re.compile(r'\d+[.)]')
+    for i, (label, _) in enumerate(lines):
+        if not (i and re.fullmatch(r'вид работ\s*:', label, re.I) and marker.fullmatch(lines[i-1][0])):
+            continue
+        # Stop only at the next numbered item, never at a PDF block break:
+        # a second line can qualify or contradict the first reading.
+        end = next((j for j in range(i+1, min(i+8, len(lines))) if marker.fullmatch(lines[j][0])), None)
+        if end is None or end == i+1:
+            continue
+        raw = '\n'.join(text for text, _ in lines[i:end])
+        value = ' '.join(text for text, _ in lines[i+1:end])
+        simple = re.fullmatch(r'(?:новое |капитальное |новое капитальное )?строительство|реконструкция|капитальный ремонт', value, re.I)
+        proof = [title, *(b for _, b in lines[i-1:end+1])]
+        yield _fact(('Проект', f'project:doc:{digest}', None), 'Вид работ по заданию',
+                    'project.work_kind', value, None, proof, raw=raw,
+                    condition='Формулировка задания, не справочный вид объекта и не характеристика отдельной линии.',
+                    withheld_reason=None if simple else 'Нет однозначного вида работ; сохранено полное чтение пункта.')
+
+
+def extract_project_facts(document, routes, index, *, climate_tables=None) -> list[dict]:
+    """Return document-local, source-cited facts from the given prepared pages.
+
+    Native and OCR geometry are processed independently. Agreeing values merge
+    citations and literal readings; differing values remain separate. Local IDs
+    are scoped to this document.
+    """
+    facts = {}
+    literals = {}
+    station_mentions = []
+    assignment_readings = []
+    assigned_power = []
+    requested_power = []
+
+    def add(rows):
+        for row in rows:
+            if row is None:
+                continue
+            key = tuple(row.get(k) for k in ('owner_id', 'role', 'value', 'unit', 'condition', 'unassigned', 'withheld_reason'))
+            literals.setdefault(key, {})[row['raw']] = None
+            if key in facts:
+                refs = facts[key]['refs']
+                refs.extend(ref for ref in row['refs'] if ref not in refs)
+            else:
+                facts[key] = row
+
+    for page in sorted(document['pages'], key=lambda p: p['page']):
+        for method in ('native_text', 'ocr'):
+            blocks = _blocks(page, method, index)
+            if method == 'native_text' and (page.get(method) or {}).get('status') == 'usable':
+                assignment_readings.extend(_assignment_work_kind(blocks, document['document']['sha256']))
+                assigned_power.extend(connection_power.assignment_readings(blocks))
+                add(_vor_facts(blocks, index))
+            requested_power.extend(connection_power.form_readings(blocks))
+            stations = list(_stations(blocks))
+            station_mentions.extend(stations)
+            add(_climate(blocks, climate_tables or {}))
+            for tep, title, header, body in _tables(blocks):
+                if tep:
+                    add(_tep_facts(title, header, body, routes, stations))
+                else:
+                    add(_ledger_facts(title, header, body, routes))
+    aliases = {}
+    def mnemonic(readings):
+        return next((r['value'] for r in readings if r and r['role']=='station.mnemonic'),None)
+    for kind,owner,_,readings in station_mentions:
+        code = mnemonic(readings)
+        if code and any(r and r['role']=='station.number' for r in readings):
+            aliases.setdefault((kind,code),set()).add(owner)
+    for kind,owner,_,readings in station_mentions:
+        if not any(r and r['role']=='station.number' for r in readings):
+            matches = aliases.get((kind,mnemonic(readings)),set())
+            if len(matches)==1:
+                label, ident, _ = next(iter(matches))
+                readings = [dict(r,owner=label,owner_id=ident) for r in readings if r]
+            else:
+                readings = [dict(r, owner_id=f'local:unassigned:{kind}', unassigned=True) for r in readings if r]
+        add(readings)
+    add(_cabinet_facts(document, index))
+    add(assignment_readings)
+    # The maximum in an assignment and the explicit requested total refer to
+    # the same connection only under the same literal contract identifier.
+    def proven_ids(rows):
+        return {key for key, token, proof, _ in rows if all(b.indexed for b in proof) and _amount(token) is not None}
+    matched = proven_ids(assigned_power) & proven_ids(requested_power)
+    for key, token, proof, raw in assigned_power + requested_power:
+        if key in matched:
+            owner = _site('Присоединение по договору ТП №'+key, 'connection:'+key)
+            add([_fact(owner, 'Запрашиваемая мощность присоединения', 'connection.requested_power_kw',
+                       _amount(token), 'кВт', proof, raw=raw,
+                       condition='Мощность по заявке, не номинальная мощность подстанции.')])
+    for key, row in facts.items():
+        row['raw'] = '\n\n'.join(literals[key])
+    return list(facts.values())

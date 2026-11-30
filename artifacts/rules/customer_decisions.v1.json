@@ -1,0 +1,156 @@
+{
+  "schema_version": "1.0.0",
+  "source_document": "Ответы.docx",
+  "decisions": [
+    {
+      "decision_id": "customer-answer-1",
+      "answer_number": 1,
+      "customer_text": "нужно брать тот, где больше колонок, т.е. где столбец АР – арматура крепежная. мне Адель сказал, что в первом документе забыл про эту арматуру, но она нужна.",
+      "scope": {"kind": "canonical_template", "applies_to": "all_local_exports", "source_workbook_sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde"},
+      "rule_ids": ["template.canonical-workbook", "template.per-sheet-structure"],
+      "rules": [
+        {"rule_id": "template.canonical-workbook", "outcome": "confirmed", "statement": "Use the supplied workbook with the fastening-hardware columns as the canonical template source; its hash is registered in the canonical profile.", "conditions": ["Use the registered blank derivative for export."], "prohibitions": ["Do not treat the two filled workbooks as two interchangeable sheet layouts.", "Do not rewrite one sheet to have the other sheet's column count."]},
+        {"rule_id": "template.per-sheet-structure", "outcome": "confirmed", "statement": "Preserve each sheet's own header and column structure; the canonical workbook itself has different column counts by sheet.", "conditions": [], "prohibitions": ["Do not infer a target sheet from work type KС/KР alone."]}
+      ],
+      "evidence": [
+        {"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 1", "quote": "нужно брать тот, где больше колонок, т.е. где столбец АР – арматура крепежная. мне Адель сказал, что в первом документе забыл про эту арматуру, но она нужна."},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx", "locator": "canonical profile source; ВЛ-6-10кВ has 49 columns and AP is fastening hardware", "sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde"}
+      ]
+    },
+    {
+      "decision_id": "customer-answer-2",
+      "answer_number": 2,
+      "customer_text": "типового справочника нет, у Аделя предложение: то, что сейчас мы видим в их примерах – настроить, для остального создать еще один столбец в конце таблицы «Прочее» и туда складывать весь не соотнесенный материал, они потом будут определять его принадлежность и мы дообучать будем ЛЛМ.\n(!) еще к вопросу про типы колонок, не знаю ты заметил или нет в разделе для ВЛ 0,4 кВ, где материал ПС-1-1, ПС-2-1 он относится к одному и тому же типу арматур «Арматура соединительная», но разнесены в разные колонки, я спросила у Аделя почему так, он мне объяснил, по сути, что в идеале они должны быть в одной колонке, но т.к. во вторую строку нельзя занести доп.арматуру, т.к. она к одной и той же опоре относится, поэтому создали еще один такой же столбец, аналогично если будет несколько разных видов материалов для одного и того же типа арматур, то надо создавать доп.колонки под это. Возможно у тебя есть мысли как это можно проще сделать и чтобы потом это смог робот понять",
+      "scope": {"kind": "supplied_examples_only", "sheet": "ВЛ-0,4кВ", "workbook_scopes": [{"sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "sheet": "ВЛ-0,4кВ", "cells": ["AL6", "AM6", "AN6", "AO6"]}, {"sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "sheet": "ВЛ-0,4кВ", "cells": ["AL7", "AM7", "AN7", "AO7"]}]},
+      "rule_ids": ["materials.exact-example-mappings", "materials.other-only-after-parent", "materials.repeat-category-slots"],
+      "rules": [
+        {"rule_id": "materials.exact-example-mappings", "outcome": "limited", "statement": "Create material/category mappings only from exact material values and categories present in the supplied filled examples; preserve the source cell evidence for every mapping.", "conditions": ["A mapping is usable only when the observed category is unique across the supplied examples."], "prohibitions": ["Do not infer a catalogue from product-name fragments or from an unconfirmed engineering term."]},
+        {"rule_id": "materials.other-only-after-parent", "outcome": "limited", "statement": "An unknown category may use «Прочее» only after the component's parent support or other scope is established.", "conditions": ["Keep the whole item and any quantity/unit together under the approved robot-readable format."], "prohibitions": ["«Прочее» does not resolve an unknown parent or a conflict between sources."]},
+        {"rule_id": "materials.repeat-category-slots", "outcome": "confirmed", "statement": "For one support and one category, different material marks occupy separate repeat slots; they do not create another support row.", "conditions": ["Use stable category identity and a slot index."], "prohibitions": ["Do not overwrite an earlier mark/quantity pair or increment the support count."]}
+      ],
+      "evidence": [
+        {"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 2 and its follow-up", "quote": "типового справочника нет, у Аделя предложение: то, что сейчас мы видим в их примерах – настроить, для остального создать еще один столбец в конце таблицы «Прочее» и туда складывать весь не соотнесенный материал, они потом будут определять его принадлежность и мы дообучать будем ЛЛМ.\n(!) еще к вопросу про типы колонок, не знаю ты заметил или нет в разделе для ВЛ 0,4 кВ, где материал ПС-1-1, ПС-2-1 он относится к одному и тому же типу арматур «Арматура соединительная», но разнесены в разные колонки, я спросила у Аделя почему так, он мне объяснил, по сути, что в идеале они должны быть в одной колонке, но т.к. во вторую строку нельзя занести доп.арматуру, т.к. она к одной и той же опоре относится, поэтому создали еще один такой же столбец, аналогично если будет несколько разных видов материалов для одного и того же типа арматур, то надо создавать доп.колонки под это. Возможно у тебя есть мысли как это можно проще сделать и чтобы потом это смог робот понять"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AL2", "sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "quote": "Арматура соединительная (прессуемые, сносовые и зажимные соединители для стыковки отрезом проводов)"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AL6", "sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "quote": "Зажим плашечный ПС-2-1"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AM6", "sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "quote": "1"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AN2", "sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "quote": "Арматура соединительная (прессуемые, сносовые и зажимные соединители для стыковки отрезом проводов)"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AN6", "sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "quote": "Зажим плашечный ПС-1-1"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AO6", "sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "quote": "4"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AL2", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "Арматура соединительная (прессуемые, сносовые и зажимные соединители для стыковки отрезом проводов)"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AL7", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "Зажим плашечный ПС-2-1"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AM7", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "1"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AN2", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "Арматура соединительная (прессуемые, сносовые и зажимные соединители для стыковки отрезом проводов)"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AN7", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "Зажим плашечный ПС-1-1"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!AO7", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "4"}
+      ]
+    },
+    {
+      "decision_id": "customer-answer-3",
+      "answer_number": 3,
+      "customer_text": "проекты могут быть в МСК-16 либо WGS-84, других не бывает, SWEO оба варианта умеет воспринимать, там только надо при заведении будет выбрать, в каком формате заносить",
+      "scope": {"kind": "project-coordinate-policy", "applies_to": "all_projects"},
+      "rule_ids": ["coordinates.allowed-crs", "coordinates.require-explicit-axis-order"],
+      "rules": [
+        {"rule_id": "coordinates.allowed-crs", "outcome": "confirmed", "statement": "Accept only explicitly selected МСК-16 or WGS-84 as a project CRS.", "conditions": ["The project-specific CRS must come from an explicit metadata value or manual selection."], "prohibitions": ["Do not select a CRS from coordinate magnitudes.", "Do not transform coordinates unless separately required and specified."]},
+        {"rule_id": "coordinates.require-explicit-axis-order", "outcome": "open", "statement": "Axis order and any МСК-16 zone/parameters are not supplied by this answer; keep geometry non-writeable until they are explicit.", "field_key_prefixes": ["geometry."], "release_condition": "valid_project_coordinate_metadata", "conditions": [], "prohibitions": ["Do not silently swap X and Y or write an unlabelled coordinate pair."]}
+      ],
+      "evidence": [{"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 3", "quote": "МСК-16 либо WGS-84 ... при заведении ... выбрать"}]
+    },
+    {
+      "decision_id": "customer-answer-4",
+      "answer_number": 4,
+      "customer_text": "в проекте этой информации не будет, эта дата придет из АИС КС, мы как раз просили нам выдавать поле с вводом объекта КС, вот эту дату и будем брать",
+      "scope": {"kind": "commissioning-date-source", "applies_to": "all_projects", "source_field": "oo.plan_comissioning_date"},
+      "rule_ids": ["commissioning-date.ais-only", "commissioning-date.literal-field-pending-confirmation"],
+      "rules": [
+        {"rule_id": "commissioning-date.ais-only", "outcome": "confirmed", "statement": "The commissioning date source is AIS KS metadata, not a date inferred from the PDF or copied from a filled example.", "conditions": ["Accept only metadata scoped to the same object and PD record."], "prohibitions": ["Do not fall back to SRO, approval, signature, design, or sample-workbook dates."]},
+        {"rule_id": "commissioning-date.literal-field-pending-confirmation", "outcome": "open", "statement": "Keep the supplied literal key oo.plan_comissioning_date unchanged; its exact schema meaning and Excel date/null serialization still need confirmation.", "field_keys": ["commissioning.date"], "conditions": ["A local metadata contract may carry the field without a database or API connector."], "prohibitions": ["Do not silently correct or alias the spelling."]}
+      ],
+      "evidence": [
+        {"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 4", "quote": "эта дата придет из АИС КС"},
+        {"kind": "task_document", "source": "todo.md", "locator": "section 2, items 48 and 129-133", "quote": "oo.plan_comissioning_date; не заменять на plan_commissioning_date без проверки схемы"}
+      ]
+    },
+    {
+      "decision_id": "customer-answer-5",
+      "answer_number": 5,
+      "customer_text": "по факту по проекту строится 2 опоры новых, это 79 и 80, а 78 – это существующая опора, поэтому на нее плакат не заказывается, т.к. он уже есть. в таблице иксель 78 опора тоже отмечена как существующая.",
+      "scope": {"kind": "project-pdf", "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594", "pages": [8], "workbook_scopes": [{"sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "sheet": "ВЛ-0,4кВ", "cells": ["N5", "O5", "N6", "O6", "N7", "O7"]}]},
+      "rule_ids": ["supports.havan-statuses", "supports.poster-list-mismatch", "supports.local-operational-id-separation"],
+      "rules": [
+        {"rule_id": "supports.havan-statuses", "outcome": "limited", "statement": "For this Havan project only: operational support 78 is existing; 79 and 80 are new.", "conditions": ["Retain the manual customer-answer provenance."], "prohibitions": ["Do not apply these support numbers or statuses to another project."]},
+        {"rule_id": "supports.poster-list-mismatch", "outcome": "open", "statement": "The poster request lists 78 and 80 while the answer says 79 and 80 are new; preserve a review issue for this discrepancy.", "field_key_prefixes": ["poster."], "conditions": [], "prohibitions": ["Do not use the poster list as a support crosswalk."]},
+        {"rule_id": "supports.local-operational-id-separation", "outcome": "confirmed", "statement": "Keep plan-local identifiers separate from these operational numbers unless an explicit crosswalk is present.", "conditions": [], "prohibitions": ["Do not infer local 1/2 → operational 79/80."]}
+      ],
+      "evidence": [
+        {"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 5", "quote": "по факту по проекту строится 2 опоры новых, это 79 и 80, а 78 – это существующая опора"},
+        {"kind": "pdf", "source": "ПРД Хаванский А. О Т88-06.pdf", "locator": "page 8, poster request, column Номер опоры", "sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594", "quote": "78,80"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!N5:O7", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "N5=опора (сущест); O5=78; N6=опора; O6=79; N7=опора; O7=80"}
+      ]
+    },
+    {
+      "decision_id": "customer-answer-6",
+      "answer_number": 6,
+      "customer_text": "хороший вопрос, вообще судя по проекту тут только поры СВ-95 устанавливаются, но зачем-то на этой странице и другие типы отразили, возможно типовую схему сделали, чтобы потом можно было ее под другие проекты с другими типами опор применять, в нашем случае СВ-95.",
+      "scope": {"kind": "project-pdf", "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594", "pages": [24], "workbook_scopes": [{"sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "sheet": "ВЛ-0,4кВ", "cells": ["U6", "U7"]}, {"sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "sheet": "ВЛ-0,4кВ", "cells": ["U6", "U7"]}]},
+      "rule_ids": ["havan.support-type-sv95", "havan.page24-unbound-specification"],
+      "rules": [
+        {"rule_id": "havan.support-type-sv95", "outcome": "limited", "statement": "Use СВ-95 as the support type for this Havan project; retain other types shown on the typical drawing as evidence, not selected facts.", "conditions": ["Scope is the Havan project only."], "prohibitions": ["Do not interpret the drawing-local mark П11 as operational support ID 11.", "Do not promote drawing alternatives to project facts."]},
+        {"rule_id": "havan.page24-unbound-specification", "outcome": "open", "statement": "The answer does not bind all page-24 specification positions to specific supports or settle every drawing/table reference.", "field_key_prefixes": ["support.", "material.", "component."], "conditions": [], "prohibitions": ["Do not distribute page-24 quantities to support rows without a parent matrix."]}
+      ],
+      "evidence": [
+        {"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 6", "quote": "судя по проекту тут только поры СВ-95 устанавливаются"},
+        {"kind": "pdf", "source": "ПРД Хаванский А. О Т88-06.pdf", "locator": "page 24, drawing-local support note", "sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594", "quote": "Размерные данные применительно к опоре П11 на стойке СВ-110-5."},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!U6:U7", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "СВ 95-3,5"}
+      ]
+    },
+    {
+      "decision_id": "customer-answer-7",
+      "answer_number": 7,
+      "customer_text": "для целей заполнения таблицы важно значение только для «Заземляющего спуска», и нужно значение для икселя «Сечение стального заземляющего проводника», в проекте это отражается вообще в колонке Материал заземления:\n\nто есть всякие длины и штуки вообще отражать не надо. Ну а так для целей понимания, что это такое: «на 1 ст.оп.» – одностоечная опора, по-другому промежуточная; «на анк.оп.» – анкерная опора.",
+      "scope": {"kind": "project-pdf", "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594", "pages": [26], "workbook_scopes": [{"sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "sheet": "ВЛ-0,4кВ", "cells": ["Z7"]}]},
+      "rule_ids": ["havan.grounding-downlead-only", "havan.grounding-circle-area-open", "havan.grounding-category-not-support-number"],
+      "rules": [
+        {"rule_id": "havan.grounding-downlead-only", "outcome": "confirmed", "statement": "For Havan page 26, the target is the section of the item explicitly identified as «Заземляющий спуск»; lengths and quantities are excluded.", "conditions": ["The material must be linked to the downlead row itself."], "prohibitions": ["Do not use an electrode's dimensions as the downlead section.", "Do not use 7.5/8 m, 3/3, 2+2n, or other quantities as a section."]},
+        {"rule_id": "havan.grounding-circle-area-open", "outcome": "open", "statement": "The source describes a round Φ8 material while the Excel target is mm²; the approved filled example contains 8, but that does not settle diameter-versus-area semantics.", "field_key_prefixes": ["grounding."], "conditions": [], "prohibitions": ["Do not write 8 as mm² or silently calculate/round a circular area."]},
+        {"rule_id": "havan.grounding-category-not-support-number", "outcome": "confirmed", "statement": "The one-support and anchor-support headings describe support categories, not support numbers.", "conditions": [], "prohibitions": ["Do not bind those quantity columns to support IDs 1, 2, 79, or 80."]}
+      ],
+      "evidence": [
+        {"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 7", "quote": "для целей заполнения таблицы важно значение только для «Заземляющего спуска», и нужно значение для икселя «Сечение стального заземляющего проводника»"},
+        {"kind": "pdf", "source": "ПРД Хаванский А. О Т88-06.pdf", "locator": "page 26, grounding material and support-category labels", "sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594", "quote": "Круг Ф8, ГОСТ 2590-86; промежуточная опора; анкерная опора"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объкту_строительства_реконструкции.xlsx", "locator": "ВЛ-0,4кВ!Z7", "sha256": "39c0308bc49fe7a1de0538b09a980f77d2fa7b94b0c342367544ed8b120c6401", "quote": "8"}
+      ]
+    },
+    {
+      "decision_id": "customer-answer-8",
+      "answer_number": 8,
+      "customer_text": "как мне Адель сказал, в таблице отражено итоговое суммарное значение, без необходимости умножать",
+      "scope": {"kind": "project-pdf", "document_sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594", "pages": [27]},
+      "rule_ids": ["havan.page27-aggregate-total", "havan.page27-support-allocation-open"],
+      "rules": [
+        {"rule_id": "havan.page27-aggregate-total", "outcome": "confirmed", "statement": "Treat the page-27 table quantities as aggregate totals; do not multiply them by support count.", "conditions": [], "prohibitions": ["Do not duplicate the aggregate total into every support row.", "Do not invent an allocation across support rows."]},
+        {"rule_id": "havan.page27-support-allocation-open", "outcome": "open", "statement": "Aggregate material quantities may not be copied to support rows; leave row allocation unresolved until a source explicitly binds each quantity to support entities.", "field_key_prefixes": ["material.", "component."], "conditions": [], "prohibitions": ["Do not map page-27 aggregate quantities to any support row without an explicit allocation source."]}
+      ],
+      "evidence": [
+        {"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 8", "quote": "как мне Адель сказал, в таблице отражено итоговое суммарное значение, без необходимости умножать"},
+        {"kind": "pdf", "source": "ПРД Хаванский А. О Т88-06.pdf", "locator": "page 27, table 1 applicability note", "sha256": "161c0310679bc018945aa070d5f794c8161ffca4011c341acea76dadcc808594", "quote": "В таблице 1 даны материалы для стойки СВ 95."}
+      ]
+    },
+    {
+      "decision_id": "customer-answer-9",
+      "answer_number": 9,
+      "customer_text": "в идеале записать во все строки проектируемых опор, но тоже есть нюанс, надо выделять только позицию, которую я писала выше, сечение для спуска заземляющего, мы с Аделем посмотрели – судя по тому, что заполнено в икселе – это полоса 4*40, в иксель занесли 160, но Адель сказал, что в таких случаях вообще можно не заполнять, это не корректный проект, заземление в ведомости должно быть указано, как минимум в таблице, которая по Хаванскому была",
+      "scope": {"kind": "project-pdf", "document_sha256": "e61ade0bac2e494c2872dedc8159deb1f3e1c73ba0b7d0092965d9566a36442a", "pages": [36], "workbook_scopes": [{"sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "sheet": "ВЛ-6-10кВ", "cells": ["Z13", "Z29", "Z45", "Z61"]}]},
+      "rule_ids": ["chulpanovo.grounding-section-candidate", "chulpanovo.grounding-parent-review"],
+      "rules": [
+        {"rule_id": "chulpanovo.grounding-section-candidate", "outcome": "limited", "statement": "For this Chulpanovo example only, preserve 4×40 mm → 160 mm² as a customer-provided section candidate.", "conditions": ["The source is the project-wide grounding instruction on page 36."], "prohibitions": ["Do not treat conductor length, electrode size, clamps, or counts as the downlead section."]},
+        {"rule_id": "chulpanovo.grounding-parent-review", "outcome": "open", "statement": "The instruction has no support matrix and the customer allows omission for an invalid/incomplete project; keep the candidate at project scope and review it instead of writing it to supports.", "field_key_prefixes": ["grounding."], "conditions": [], "prohibitions": ["Do not automatically populate every support, especially existing supports.", "Do not assume project validity from the presence of the filled-workbook value."]}
+      ],
+      "evidence": [
+        {"kind": "customer_answer", "source": "Ответы.docx", "locator": "answer 9", "quote": "сечение для спуска заземляющего, мы с Аделем посмотрели – судя по тому, что заполнено в икселе – это полоса 4*40, в иксель занесли 160, но Адель сказал, что в таких случаях вообще можно не заполнять, это не корректный проект"},
+        {"kind": "pdf", "source": "040620_1 (1).PDF", "locator": "page 36, project-wide grounding clause", "sha256": "e61ade0bac2e494c2872dedc8159deb1f3e1c73ba0b7d0092965d9566a36442a", "quote": "З. Заземляющий проводник(спуск по телу опоры) выполнить из полосы 4х40,"},
+        {"kind": "workbook", "source": "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx", "locator": "ВЛ-6-10кВ!Z13,Z29,Z45,Z61", "sha256": "a6f837b4b89a8171b3ff028b16cb0c5e215bc13288de6bf23a59c8b9bb9b9bde", "quote": "160 mm² appears on both existing-support and proposed-support rows; sample behavior is not blanket authorization"}
+      ]
+    }
+  ]
+}

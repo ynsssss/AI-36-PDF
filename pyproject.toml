@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai36-pdf"
+version = "0.1.0"
+description = "Auditable local PDF to structured facts and Excel template pipeline"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = ["jsonschema>=4.23"]
+
+[project.optional-dependencies]
+pdf = ["PyMuPDF>=1.24"]
+excel = ["openpyxl>=3.1"]
+ocr = ["paddleocr>=3.7", "paddlepaddle>=3.3", "psutil>=6"]
+ocr-refine = ["Pillow>=10", "opencv-python-headless>=4.8"]
+llm = ["python-dotenv>=1.0", "httpx>=0.27"]
+aisks = ["psycopg[binary]>=3.2", "python-dotenv>=1.0", "PyMuPDF>=1.24"]
+dev = ["pytest>=8", "setuptools>=68"]
+all = ["PyMuPDF>=1.24", "openpyxl>=3.1", "paddleocr>=3.7", "paddlepaddle>=3.3", "psutil>=6", "Pillow>=10", "opencv-python-headless>=4.8", "python-dotenv>=1.0", "httpx>=0.27", "psycopg[binary]>=3.2"]
+
+[project.scripts]
+ai36-pdf = "ai36_pdf.cli:main"
+
+[tool.setuptools]
+packages = ["ai36_pdf", "ai36_pdf.schemas", "ai36_pdf.policy_data"]
+package-dir = {"ai36_pdf" = "src/ai36_pdf", "ai36_pdf.schemas" = "schemas", "ai36_pdf.policy_data" = "artifacts/rules"}
+
+[tool.setuptools.package-data]
+"ai36_pdf.schemas" = ["*.schema.json"]
+"ai36_pdf.policy_data" = ["*.json"]

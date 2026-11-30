@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai36-pdf:mapping-trace:1.0",
+  "title": "AI-36-PDF mapping trace",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "entries"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field_key": {"type": "string"},
+          "coordinate_reference": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "crs",
+              "axis_order",
+              "zone",
+              "source_system",
+              "source_record_id",
+              "object_id",
+              "pd_id",
+              "source_document_sha256",
+              "source_metadata_sha256"
+            ],
+            "properties": {
+              "crs": {"enum": ["МСК-16", "WGS-84"]},
+              "axis_order": {"const": "XY"},
+              "zone": {"type": ["string", "null"]},
+              "source_system": {"type": "string", "minLength": 1},
+              "source_record_id": {"type": "string", "minLength": 1},
+              "object_id": {"type": "string", "minLength": 1},
+              "pd_id": {"type": "string", "minLength": 1},
+              "source_document_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "source_metadata_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+            },
+            "allOf": [
+              {
+                "if": {"properties": {"crs": {"const": "МСК-16"}}},
+                "then": {"properties": {"zone": {"type": "string", "minLength": 1}}}
+              },
+              {
+                "if": {"properties": {"crs": {"const": "WGS-84"}}},
+                "then": {"properties": {"zone": {"const": null}}}
+              }
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {"field_key": {"pattern": "^geometry\\."}},
+              "required": ["field_key"]
+            },
+            "then": {"required": ["coordinate_reference"]}
+          }
+        ]
+      }
+    }
+  }
+}

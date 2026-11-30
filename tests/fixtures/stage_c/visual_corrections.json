@@ -1,0 +1,68 @@
+{
+  "corrections": [
+    {
+      "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+      "page": 26,
+      "field_key": "logical_table.header",
+      "raw_text": "Вебомость объемов работ",
+      "bbox_px": [
+        702.0,
+        137.0,
+        1046.0,
+        162.0
+      ],
+      "dpi": 200,
+      "render_sha256": "f7b770146cab646a56f2a05d969be0cc208102dd9cc3cab4eaa1544326e5ebb7",
+      "normalized_value": "Ведомость объемов работ",
+      "reason": "Source render visually verified; role reading only, raw OCR unchanged"
+    },
+    {
+      "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+      "page": 26,
+      "field_key": "logical_table.header",
+      "raw_text": "H",
+      "bbox_px": [
+        640.0,
+        228.0,
+        657.0,
+        247.0
+      ],
+      "dpi": 200,
+      "render_sha256": "f7b770146cab646a56f2a05d969be0cc208102dd9cc3cab4eaa1544326e5ebb7",
+      "normalized_value": "Наименование",
+      "reason": "Source render visually verified; role reading only, raw OCR unchanged"
+    },
+    {
+      "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+      "page": 26,
+      "field_key": "logical_table.header",
+      "raw_text": "К",
+      "bbox_px": [
+        1203.0,
+        228.0,
+        1221.0,
+        247.0
+      ],
+      "dpi": 200,
+      "render_sha256": "f7b770146cab646a56f2a05d969be0cc208102dd9cc3cab4eaa1544326e5ebb7",
+      "normalized_value": "Кол.",
+      "reason": "Source render visually verified; role reading only, raw OCR unchanged"
+    },
+    {
+      "document_sha256": "5c6caad916cb6d9e55ac3ebce4e4b6550935001d967f61dc5f1ac07d05606cc9",
+      "page": 26,
+      "field_key": "logical_table.header",
+      "raw_text": "измер",
+      "bbox_px": [
+        1294.0,
+        245.0,
+        1365.0,
+        265.0
+      ],
+      "dpi": 200,
+      "render_sha256": "f7b770146cab646a56f2a05d969be0cc208102dd9cc3cab4eaa1544326e5ebb7",
+      "normalized_value": "Ед. измер",
+      "reason": "Source render visually verified; role reading only, raw OCR unchanged"
+    }
+  ]
+}

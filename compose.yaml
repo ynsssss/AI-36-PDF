@@ -1,0 +1,12 @@
+services:
+  app:
+    image: ai36-pdf:20261125-openrouter-cpu
+    build: .
+    network_mode: none
+    volumes:
+      - ./input:/input:ro
+      - ./example/ocr:/ocr:ro
+      - ./output:/output
+      - tessdata:/usr/share/tesseract-ocr/5/tessdata:ro
+volumes:
+  tessdata:
