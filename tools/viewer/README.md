@@ -6,21 +6,23 @@ blocks it **never looked at**.
 
 Nothing here writes into a run. Output goes only to `--out`.
 
-## Three example viewers
+## Two example viewers
 
 ```sh
-bash tools/viewer/all.sh            # builds all three
+bash tools/viewer/all.sh            # bundles + both viewers
+bash tools/viewer/all.sh --force    # re-run Tesseract first
 ```
 
 | output | OCR source | purpose |
 |---|---|---|
-| `output/viewer/example` | the cached extraction shipped in `example/ocr/` | the step-chain run we walked through |
-| `output/viewer/fresh-ocr` | Tesseract 5 run today on the 12 non-usable pages | proves the OCR path on this machine |
+| `output/viewer/fresh-ocr` | Tesseract 5 run on the 12 non-usable pages | primary run |
 | `output/viewer/no-ocr` | none — native text layer only | what the pipeline sees without OCR (12 pages missing) |
 
-`fresh-ocr` and `no-ocr` bundles come from `python tools/viewer/make_runs.py`
-(add `--force` to re-run Tesseract). They have no `--project` provenance, so
-their run has no workbook tab.
+Bundles come from `python tools/viewer/make_runs.py` into `output/runs/<name>/`.
+They carry no `--project` provenance, so they have no workbook tab.
+
+The cached extraction shipped in `example/ocr/prepared.json` is still used by
+the documented offline example in `README.md`; the viewer no longer reads it.
 
 **Dashed outline = OCR.** Solid = native text layer. Same page, different channel.
 
@@ -35,14 +37,23 @@ coverage becomes something you can look at instead of something you assume.
 
 ```sh
 cd /home/yunus/AI-36-PDF
-. .venv/bin/activate
-
-# rebuild the example viewer from the step artifacts
-bash tools/viewer/example.sh
+bash tools/viewer/all.sh
 ```
 
-Then open `output/viewer/example/index.html` in a browser (`file://`, no server),
-or `output/viewer/example/proof.pdf` for the annotated copy of the document.
+Then open `output/viewer/fresh-ocr/index.html` in a browser (`file://`, no
+server), or `output/viewer/fresh-ocr/proof.pdf` for the annotated copy.
+
+A single bundle can also be rendered directly:
+
+```sh
+python tools/viewer/build.py \
+  --pdf example/input/source.pdf \
+  --prepared output/runs/fresh-ocr/prepared.json \
+  --evidence output/runs/fresh-ocr/evidence.json \
+  --routes output/runs/fresh-ocr/routes.json \
+  --facts output/runs/fresh-ocr/facts.json \
+  --out output/viewer/fresh-ocr
+```
 
 ## Inputs
 
@@ -102,7 +113,7 @@ It should trend to zero; today it does not.
 - Boxes are **block**-level, not sentence-level: a paragraph containing two
   statements highlights as one box.
 - Rotated pages are rendered as displayed; text and OCR coordinates were
-  verified to match the same space (see `output/viewer/example/proof.pdf`).
+  verified to match the same space (see `output/viewer/fresh-ocr/proof.pdf`).
 - No spreadsheet grid view yet — the workbook tab is a trace table
   (`sheet!cell = value` plus source refs), which is more useful than a
   pixel-faithful Excel clone. A grid preview is a separate step.

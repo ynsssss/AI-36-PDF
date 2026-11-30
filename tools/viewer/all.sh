@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Build all three example viewers:
-#   example    - the step-chain artifacts (cached OCR shipped in the repo)
-#   fresh-ocr  - Tesseract actually run on the non-usable pages
-#   no-ocr     - native text layer only, OCR absent
+# Build the two example viewers:
+#   fresh-ocr  - Tesseract actually run on the non-usable pages (primary)
+#   no-ocr     - native text layer only, OCR absent (comparison)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 PYTHON=.venv/bin/python
 [ -x "${PYTHON}" ] || PYTHON=python3
 
-bash tools/viewer/example.sh "$@"
+if [ ! -f output/runs/fresh-ocr/prepared.json ] || [ "${1:-}" = "--force" ]; then
+  "${PYTHON}" tools/viewer/make_runs.py "$@"
+fi
 
 for name in fresh-ocr no-ocr; do
   case "${name}" in
@@ -24,6 +25,5 @@ for name in fresh-ocr no-ocr; do
     --facts "output/runs/${name}/facts.json" \
     --out "output/viewer/${name}" \
     --dpi 110 \
-    --title "${title}" \
-    "$@"
+    --title "${title}"
 done

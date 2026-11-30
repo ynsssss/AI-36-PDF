@@ -1,7 +1,8 @@
 """Produce the example run bundles the viewer needs, including a fresh OCR run.
 
-The repository ships a cached extraction (`example/ocr/prepared.json`). This
-script produces two independent bundles so the viewer can show the difference:
+The viewer works from the two bundles produced here, never from the cached
+extraction committed under `example/ocr/` (that file belongs to the documented
+offline example in the top-level README).
 
     output/runs/fresh-ocr/   Tesseract 5 actually run on the non-usable pages
     output/runs/no-ocr/      native text layer only, OCR deliberately absent
