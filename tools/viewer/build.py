@@ -65,7 +65,7 @@ KINDS = {
     "unseen": ("Не учтено", "#cf222e",
                "В блоке есть слово «строительств/монтаж/установк», но ни одна карточка "
                "не ссылается на него."),
-    "write": ("Exported to xlsx", "#6e7781",
+    "write": ("Записано в xlsx", "#6e7781",
               "Ячейки, которые реально записаны в xlsx: лист!ячейка = значение."),
 }
 PRIORITY = ["route", "note", "installation", "fact", "material", "apparatus", "write", "unseen"]
@@ -476,32 +476,32 @@ HTML = """<!doctype html>
     <p class="doc">__DOC__</p>
   </div>
   <div class="tools">
-    <span class="hint">кнопка «в PDF» — показать источник на странице</span>
+    <span class="hint">«open PDF» shows the source on the page</span>
     <a id="workbook" class="link-button" href="workbook.xlsx" download hidden
-       title="скачать только листы шаблона">export xlsx</a>
+       title="download template sheets only">export xlsx</a>
     <a id="workbook-full" class="link-button" href="workbook-full.xlsx" download hidden
-       title="скачать рабочую книгу вместе с листами аудита">export xlsx + audit</a>
+       title="download the run workbook with audit sheets">export xlsx + audit</a>
     <a id="workbook-preview" class="link-button" href="workbook-preview.html"
        target="_blank" rel="noopener" hidden
-       title="открыть записанные ячейки в новой вкладке">open table</a>
-    <button id="toggle-blocks" title="показать все извлечённые блоки, включая неиспользованные">все блоки</button>
-    <button id="toggle-order" title="порядок блоков: номер на каждом блоке и стрелка к следующему">порядок</button>
-    <button id="zoom-out" title="мельче">A−</button>
-    <button id="zoom-in" title="крупнее">A+</button>
+       title="open written cells in a new tab">open table</a>
+    <button id="toggle-blocks" title="show every extracted block, including unused ones">all blocks</button>
+    <button id="toggle-order" title="block order: a number on every block and an arrow to the next">order</button>
+    <button id="zoom-out" title="smaller">A−</button>
+    <button id="zoom-in" title="larger">A+</button>
   </div>
 </header>
 <div class="app">
   <main class="pages" id="pages"></main>
   <aside class="panel">
     <div class="search-wrap" id="search-wrap">
-      <input id="search" type="search" placeholder="Поиск: текст блока или карточка" autocomplete="off">
+      <input id="search" type="search" placeholder="Search: block text or card" autocomplete="off">
       <div id="search-results" class="search-results" hidden></div>
     </div>
     <div class="coverage" id="coverage" hidden>
       <span id="coverage-text"></span>
       <span class="cov-btns">
-        <button id="cov-prev" title="предыдущий неучтённый блок">‹</button>
-        <button id="cov-next" title="следующий неучтённый блок">›</button>
+        <button id="cov-prev" title="previous unaccounted block">‹</button>
+        <button id="cov-next" title="next unaccounted block">›</button>
       </span>
     </div>
     <div class="chips" id="chips"></div>
@@ -512,10 +512,10 @@ HTML = """<!doctype html>
   <div class="pop-head">
     <span class="pop-num" id="pop-num"></span>
     <span class="pop-meta" id="pop-meta"></span>
-    <button class="pop-close" id="pop-close" title="закрыть">×</button>
+    <button class="pop-close" id="pop-close" title="close">×</button>
   </div>
   <pre id="pop-text"></pre>
-  <div class="pop-foot"><button id="pop-card" hidden>открыть карточку</button></div>
+  <div class="pop-foot"><button id="pop-card" hidden>open card</button></div>
 </div>
 <script type="application/json" id="data">__DATA__</script>
 <script src="viewer.js"></script>

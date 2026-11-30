@@ -147,7 +147,7 @@
       num.style.left = box.x + "%";
       num.style.top = box.y + "%";
       num.title = (box.ref || "") + (box.method === "ocr" ? " · OCR" : " · native") +
-        " · порядок " + (entry.index + 1);
+        " · order " + (entry.index + 1);
       num.dataset.ref = box.ref || "";
       layer.appendChild(num);
     });
@@ -186,7 +186,7 @@
       "не ссылаются. «без ключевого слова» — таких слов в блоке нет."));
 
     var filters = el("div", "bl-filters");
-    [["all", "все"], ["used", "использованные"], ["free", "неиспользованные"]]
+    [["all", "all"], ["used", "used"], ["free", "unused"]]
       .forEach(function (def) {
         var button = el("button", "bl-filter" + (def[0] === "all" ? " on" : ""), def[1]);
         button.type = "button";
@@ -387,7 +387,8 @@
     if (data.workbook && data.workbook.writes) {
       var banner = el("div", "book-banner");
       banner.appendChild(el("b", null, "В Excel: "));
-      banner.appendChild(document.createTextNode(data.workbook.writes + " записей"));
+      banner.appendChild(document.createTextNode(data.workbook.writes + " " +
+        plural(data.workbook.writes, "запись", "записи", "записей")));
       if (data.workbook.sheets && data.workbook.sheets.length) {
         banner.appendChild(document.createTextNode(" · " + data.workbook.sheets.join(", ")));
       }
@@ -412,7 +413,7 @@
       chipsEl.appendChild(chip);
     });
 
-    var preset = el("button", "chip", "только шаг 5");
+    var preset = el("button", "chip", "step 5 only");
     preset.style.fontStyle = "italic";
     preset.addEventListener("click", function () {
       var only = { route: 1, note: 1, installation: 1, unseen: 1 };
@@ -464,10 +465,10 @@
     }
     if (entry.status === "unseen") summary.appendChild(el("span", "badge unseen", "не учтено"));
 
-    var go = el("button", "go", "в PDF");
+    var go = el("button", "go", "open PDF");
     var target = entry.refs.find(function (r) { return boxesByRef.has(r); });
     if (target) {
-      go.title = "показать источник: " + target;
+      go.title = "show source: " + target;
       go.addEventListener("click", function (event) {
         event.preventDefault();
         event.stopPropagation();
@@ -475,7 +476,7 @@
       });
     } else {
       go.disabled = true;
-      go.title = "у этого элемента нет рамки на странице";
+      go.title = "this item has no box on the page";
     }
     summary.appendChild(go);
     card.appendChild(summary);
@@ -501,7 +502,7 @@
           button.addEventListener("click", function () { locate(entry, ref, true); });
         } else {
           button.classList.add("plain");
-          button.title = ref + " (блок без рамки на странице)";
+          button.title = ref + " (block without a box on the page)";
         }
         sources.appendChild(button);
       });
@@ -765,14 +766,14 @@
   blocksBtn.addEventListener("click", function () {
     var on = pagesEl.classList.toggle("show-blocks");
     blocksBtn.classList.toggle("on", on);
-    blocksBtn.textContent = on ? "скрыть блоки" : "все блоки";
+    blocksBtn.textContent = on ? "hide blocks" : "all blocks";
   });
 
   var orderBtn = document.getElementById("toggle-order");
   orderBtn.addEventListener("click", function () {
     var on = pagesEl.classList.toggle("show-order");
     orderBtn.classList.toggle("on", on);
-    orderBtn.textContent = on ? "скрыть порядок" : "порядок";
+    orderBtn.textContent = on ? "hide order" : "order";
     pop.hidden = true;
   });
 
@@ -817,21 +818,21 @@
   if (bookLink && data.workbook && data.workbook.file) {
     bookLink.hidden = false;
     bookLink.href = data.workbook.file;
-    bookLink.title = "скачать книгу только с листами шаблона";
+    bookLink.title = "download the workbook with template sheets only";
   }
 
   var fullLink = document.getElementById("workbook-full");
   if (fullLink && data.workbook && data.workbook.full) {
     fullLink.hidden = false;
     fullLink.href = data.workbook.full;
-    fullLink.title = "скачать книгу с листами аудита";
+    fullLink.title = "download the workbook with audit sheets";
   }
 
   var previewLink = document.getElementById("workbook-preview");
   if (previewLink && data.workbook && data.workbook.preview) {
     previewLink.hidden = false;
     previewLink.href = data.workbook.preview;
-    previewLink.title = "прямое чтение workbook.xlsx без Excel";
+    previewLink.title = "read workbook.xlsx directly, without Excel";
   }
   window.addEventListener("resize", applyZoom);
 

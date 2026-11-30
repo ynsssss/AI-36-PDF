@@ -26,7 +26,7 @@ the documented offline example in `README.md`; the viewer no longer reads it.
 
 **Dashed outline = OCR.** Solid = native text layer. Same page, different channel.
 
-Each card has a **«в PDF»** button, and the card body lists one clickable chip per
+Each card has an **«open PDF»** button, and the card body lists one clickable chip per
 source block (`стр. 8`, `стр. 13 · OCR`). Clicking either scrolls to that page
 and pulses the exact block. A dashed chip means the block exists but has no
 rectangle on the page.
@@ -105,7 +105,7 @@ address, field and value, no Excel involved. Use it to distinguish an empty file
 from an app that is showing the wrong view.
 
 The primary bundle also publishes `project.xlsx` first, and the viewer opens
-with **«Exported to xlsx»** at the top: one card per written cell
+with **«Записано в xlsx»** at the top: one card per written cell
 (`sheet!cell = value`), its field, row and header path, plus a link to the
 actual workbook.
 
@@ -122,11 +122,11 @@ actual workbook.
 | grey | `write` | a cell actually written to the workbook |
 | red | `unseen` | trigger word present, **never consumed** by the pipeline |
 
-## «все блоки»
+## «all blocks»
 
 A box only exists where an artifact claimed a block. Everything else was still
 read, so hiding it would make "unused" and "unread" look identical. The
-**все блоки** button draws the remaining blocks as faint grey outlines:
+**all blocks** button draws the remaining blocks as faint grey outlines:
 
 ```text
 coloured outline   claimed by a route / note / fact / ledger / unseen trigger
@@ -138,9 +138,9 @@ no outline at all  genuinely not read: drawings, seals, vector line work
 `строительств|монтаж|установк` that no route, note, fact or ledger claimed.
 It should trend to zero; today it does not.
 
-## «порядок»
+## «order»
 
-**порядок** numbers every extracted block in the order the extractor stored it
+**order** numbers every extracted block in the order the extractor stored it
 and draws a thin arrow to the next block. Native numbers are red, OCR blue.
 
 - native text: PDF content-stream order (paragraph blocks, not sorted)
@@ -155,7 +155,7 @@ the left one. Dense drawing pages look like confetti because Tesseract
 Pressing a number opens a popover with the **raw stored text** of that block,
 its channel, OCR confidence and (if claimed) its artifact category. This is the
 only place that shows the untouched text, before any route/fact/ledger step.
-Claimed blocks also get an **открыть карточку** button.
+Claimed blocks also get an **open card** button.
 
 ## Block inspector
 
@@ -164,7 +164,7 @@ Below every page: `блоки: 218 · использовано 42 · не учт
 order. Each row shows the number, raw text, channel, OCR confidence and status.
 **не учтено** means a block with a trigger word (`строительств`/`монтаж`/
 `установк`) that no card cites; **без ключевого слова** is any block without a
-trigger word. Filters: **все**, **использованные**, **неиспользованные**. Click
+trigger word. Filters: **all**, **used**, **unused**. Click
 a row to highlight that block on the page. This is the usable view for dense OCR
 pages where the number overlay is unreadable.
 
@@ -186,7 +186,7 @@ through those blocks in page order, opening the card and pulsing its source.
 Use it to audit the 98 blocks with a trigger word but no card behind them.
 
 The order layer also reveals unclaimed blocks, so it is usable without pressing
-**все блоки** first.
+**all blocks** first.
 
 ## Known limits
 
