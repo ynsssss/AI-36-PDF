@@ -1,0 +1,480 @@
+"""Read-only visual reviewer for ai36-pdf artifacts.
+
+The pipeline produces JSON that is hard to trust because it is invisible: you
+cannot see which page a value came from, which values were refused, or which
+blocks the extractor never looked at. This tool renders the source pages and
+draws every extracted evidence box on top of them, next to the structured
+output.
+
+It is strictly read-only with respect to the pipeline: it never writes into an
+existing run directory, only into --out.
+
+Usage
+-----
+    python tools/viewer/build.py \
+        --pdf example/input/source.pdf \
+        --prepared output/step3/prepared-<hash>.json \
+        --evidence output/step4/evidence.json \
+        --routes output/step5/routes.json \
+        --facts output/step6/facts.json \
+        --project output/baseline/project.project.json \
+        --out output/viewer/example
+
+Outputs, all inside --out:
+    index.html        static viewer; opens from file:// with no server
+    viewer.css/js     assets, copied from tools/viewer/assets
+    viewer.json       the exact data the viewer renders
+    pages/pNNNN.jpg   page images at --dpi
+    proof.pdf         annotated copy of the source PDF, same boxes + legend
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import pymupdf
+
+HERE = Path(__file__).resolve().parent
+ASSETS = HERE / "assets"
+
+# Vision trigger words used for the coverage audit. Deliberately narrow: these
+# are the words that introduce an engineering commitment, not every mention of
+# construction in prose.
+TRIGGERS = re.compile(r"строительств|монтаж|установк", re.I)
+
+# Draw order and colour. `unseen` is last so it is never hidden by another kind.
+KINDS = {
+    "route": ("Маршруты", "#1a7f37"),
+    "note": ("Замечания (отказ)", "#b26a00"),
+    "installation": ("Установки", "#6f42c1"),
+    "fact": ("Факты", "#0969da"),
+    "material": ("Материалы", "#0f766e"),
+    "apparatus": ("Ведомость аппаратов", "#7c2d12"),
+    "unseen": ("Не разобрано", "#cf222e"),
+    "write": ("Ячейки книги", "#6e7781"),
+}
+PRIORITY = ["route", "note", "installation", "fact", "material", "apparatus", "write", "unseen"]
+
+
+# --------------------------------------------------------------------------- io
+
+
+def load_json(path: Path | None):
+    if path is None:
+        return None
+    with path.open(encoding="utf-8") as stream:
+        return json.load(stream)
+
+
+def records_from_prepared(doc: dict) -> dict:
+    """Rebuild the evidence index when evidence.json is not supplied.
+
+    Mirrors the project rule: usable native text wins, otherwise successful OCR.
+    The losing channel is kept visible in the page image but not trusted here.
+    """
+    records = {}
+    for page in doc["pages"]:
+        native, ocr = page["native_text"], page["ocr"]
+        if native["status"] == "usable" and native["blocks"]:
+            method, blocks = "native_text", native["blocks"]
+        elif ocr["status"] == "success" and ocr["blocks"]:
+            method, blocks = "ocr", ocr["blocks"]
+        else:
+            continue
+        for i, block in enumerate(blocks):
+            ref = f"p{page['page']}:{method}:{i}"
+            records[ref] = {
+                "ref": ref,
+                "page": page["page"],
+                "method": method,
+                "box": block.get("bbox_px") or block.get("bbox_pt"),
+                "text": block.get("text", ""),
+            }
+    return records
+
+
+# ------------------------------------------------------------------------ items
+
+
+def item(kind, ident, title, subtitle="", refs=(), fields=(), text="", status=""):
+    return {
+        "id": ident,
+        "kind": kind,
+        "title": title,
+        "sub": subtitle,
+        "refs": list(dict.fromkeys(r for r in refs if r)),
+        "fields": [[str(k), "" if v is None else str(v)] for k, v in fields],
+        "text": text or "",
+        "status": status,
+    }
+
+
+def build_items(routes, facts, project):
+    items = []
+    accounted = set()
+
+    def add(entry):
+        items.append(entry)
+        accounted.update(entry["refs"])
+
+    if routes:
+        for n, r in enumerate(routes.get("routes", []), 1):
+            held = r.get("held_fields") or []
+            add(item(
+                "route", f"route-{n}", r.get("name", "маршрут"),
+                f"{r.get('kind')} · {r.get('voltage')} кВ · {r.get('feeder')} · {r.get('supply')}",
+                r.get("refs") or [],
+                [
+                    ("лист", r.get("sheet")),
+                    ("начало", r.get("start")),
+                    ("конец", r.get("end")),
+                    ("область", r.get("scope")),
+                    ("удержано", ", ".join(held) or "—"),
+                    ("пересечение", ", ".join(r.get("possible_overlap_ids") or []) or "—"),
+                ],
+                r.get("name", ""),
+                "held" if held else "ok",
+            ))
+            for field, readings in (r.get("readings") or {}).items():
+                for reading in readings:
+                    add(item(
+                        "fact", f"route-{n}-reading-{field}",
+                        f"{field} = {reading.get('value')} {reading.get('unit') or ''}".strip(),
+                        f"из маршрута {n}",
+                        reading.get("refs") or [],
+                        [("значение", reading.get("value")), ("единица", reading.get("unit")),
+                         ("источник", reading.get("raw"))],
+                    ))
+        for n, note in enumerate(routes.get("notes", []), 1):
+            add(item(
+                "note", f"note-{n}", note.get("owner") or "Проект",
+                note.get("reason") or "",
+                note.get("refs") or [],
+                [("источник", note.get("text"))],
+                note.get("text") or "",
+                "held",
+            ))
+        for n, inst in enumerate(routes.get("installations", []), 1):
+            add(item(
+                "installation", f"inst-{n}", inst.get("kind") or "установка",
+                " ".join((inst.get("text") or "").split())[:160],
+                [inst.get("ref")] if inst.get("ref") else [],
+            ))
+
+    if facts:
+        for n, f in enumerate(facts.get("facts", []), 1):
+            value = f.get("value")
+            unit = f.get("unit") or ""
+            add(item(
+                "fact", f"fact-{n}", f"{f.get('field')} = {value} {unit}".strip(),
+                f.get("owner") or "",
+                f.get("refs") or [],
+                [
+                    ("роль", f.get("role")),
+                    ("лист", f.get("sheet") or "—"),
+                    ("состояние", "удержано" if f.get("withheld_reason") else "принято"),
+                    ("причина", f.get("withheld_reason") or "—"),
+                    ("условие", f.get("condition") or "—"),
+                ],
+                f.get("raw") or "",
+                "held" if f.get("withheld_reason") else "ok",
+            ))
+        for n, m in enumerate(facts.get("materials", []), 1):
+            add(item(
+                "material", f"mat-{n}", f"{m.get('mark')}",
+                f"{m.get('quantity')} {m.get('unit')} · {m.get('scope')}",
+                m.get("refs") or [],
+                [("основание", m.get("basis"))],
+            ))
+        for n, row in enumerate((facts.get("apparatus_ledger") or {}).get("rows", []), 1):
+            add(item(
+                "apparatus", f"app-{n}", row.get("name_raw") or "аппарат",
+                f"стр. {row.get('page')} · {row.get('mark_raw') or '—'}",
+                row.get("source_refs") or [],
+                [
+                    ("количество", row.get("count_value")),
+                    ("единица", row.get("unit_raw") or "—"),
+                    ("опубликовано", "да" if row.get("publishable") else "нет"),
+                    ("на опору", "да" if row.get("local_one_per_support") else "нет"),
+                ],
+                status="ok" if row.get("publishable") else "held",
+            ))
+
+    if project:
+        for n, w in enumerate(project.get("writes", []), 1):
+            fact = next((f for f in project.get("facts", []) if f.get("fact_id") == w.get("fact_id")), None)
+            refs = []
+            if fact:
+                for p in fact.get("provenance") or []:
+                    refs.append(p.get("ref") or p.get("source_id") or
+                                f"p{p.get('page')}:{p.get('method')}:{p.get('block_index', '')}")
+            add(item(
+                "write", f"write-{n}", f"{w.get('sheet')}!{w.get('cell')} = {w.get('value')}",
+                w.get("field_key") or "",
+                refs,
+                [("строка", w.get("row")), ("роль строки", w.get("row_role")),
+                 ("путь заголовка", w.get("semantic_header_path")),
+                 ("факт", w.get("fact_id"))],
+                status="ok",
+            ))
+
+    return items, accounted
+
+
+def build_unseen(records, accounted):
+    items = []
+    for ref, rec in records.items():
+        if ref in accounted:
+            continue
+        if not TRIGGERS.search(rec.get("text") or ""):
+            continue
+        items.append(item(
+            "unseen", f"unseen-{len(items) + 1}",
+            " ".join((rec.get("text") or "").split())[:120],
+            f"стр. {rec.get('page')} · {rec.get('method')} · не участвовало в разборе",
+            [ref],
+            [("полный текст", rec.get("text"))],
+            rec.get("text") or "",
+            "unseen",
+        ))
+    return items
+
+
+# ------------------------------------------------------------------------ boxes
+
+
+def build_boxes(items, records, pages, dpi):
+    """Map every referenced block into percentage coordinates of its page image."""
+    page_info = {p["page"]: p for p in pages}
+    box_by_ref = {}
+    warnings = []
+    for entry in items:
+        for ref in entry["refs"]:
+            if ref in box_by_ref:
+                box_by_ref[ref]["kinds"].append(entry["kind"])
+                continue
+            rec = records.get(ref)
+            if not rec or not rec.get("box"):
+                continue
+            info = page_info.get(rec.get("page"))
+            if not info:
+                continue
+            w_pt, h_pt = info["size_pt"]
+            ocr_dpi = (info.get("render") or {}).get("dpi") or 150
+            scale = dpi / (ocr_dpi if rec.get("method") == "ocr" else 72.0)
+            x0, y0, x1, y1 = rec["box"]
+            width_px, height_px = w_pt * dpi / 72.0, h_pt * dpi / 72.0
+            left, top = x0 * scale, y0 * scale
+            right, bottom = x1 * scale, y1 * scale
+            if not (-2 <= left <= width_px + 2 and -2 <= top <= height_px + 2 and right > left and bottom > top):
+                warnings.append(f"{ref}: box outside page ({left:.0f},{top:.0f},{right:.0f},{bottom:.0f})")
+                continue
+            box_by_ref[ref] = {
+                "ref": ref,
+                "page": rec.get("page"),
+                "kind": entry["kind"],
+                "kinds": [entry["kind"]],
+                "x": round(left / width_px * 100, 3),
+                "y": round(top / height_px * 100, 3),
+                "w": round((right - left) / width_px * 100, 3),
+                "h": round((bottom - top) / height_px * 100, 3),
+                "pt": [round(v, 2) for v in (
+                    x0 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
+                    y0 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
+                    x1 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
+                    y1 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
+                )],
+            }
+    # One box per ref, coloured by the most structural claim on that ref.
+    for box in box_by_ref.values():
+        box["kind"] = next((k for k in PRIORITY if k in box["kinds"]), box["kinds"][0])
+    return box_by_ref, warnings
+
+
+# ------------------------------------------------------------------------ pages
+
+
+def render_pages(pdf_path: Path, doc: dict, out: Path, dpi: int):
+    pages_dir = out / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    pages, warnings = [], []
+    zoom = dpi / 72.0
+    with pymupdf.open(pdf_path) as source:
+        for page in doc["pages"]:
+            number = page["page"]
+            if page.get("rotation"):
+                warnings.append(f"page {number}: rotation {page['rotation']} is not remapped")
+            target = source.load_page(number - 1)
+            pixmap = target.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            name = f"p{number:04d}.jpg"
+            pixmap.pil_save(str(pages_dir / name), format="JPEG", quality=82, optimize=True)
+            pages.append({
+                "page": number,
+                "img": f"pages/{name}",
+                "size_pt": page["size_pt"],
+                "px": [pixmap.width, pixmap.height],
+                "render": page.get("render") or {},
+                "boxes": [],
+            })
+    return pages, warnings
+
+
+def render_proof(pdf_path: Path, doc: dict, box_by_ref: dict, counts: dict, out: Path):
+    colours = {kind: tuple(int(hex[i:i + 2], 16) / 255 for i in (1, 3, 5)) for kind, (_, hex) in KINDS.items()}
+    with pymupdf.open(pdf_path) as source:
+        # Draw first: inserting the legend page shifts every page index by one.
+        for box in box_by_ref.values():
+            page = source.load_page(box["page"] - 1)
+            page.draw_rect(pymupdf.Rect(box["pt"]), color=colours[box["kind"]], width=1.2)
+        legend = source.new_page(0, width=595, height=842)
+        y = 60
+        legend.insert_text((48, y), "ai36-pdf viewer - annotated proof copy", fontsize=14)
+        legend.insert_text((48, y + 16), "Boxes mark the blocks the pipeline looked at.", fontsize=9)
+        y += 52
+        for kind, (label, _) in KINDS.items():
+            if not counts.get(kind):
+                continue
+            legend.draw_rect(pymupdf.Rect(48, y - 8, 66, y + 2), color=colours[kind], width=1.2)
+            legend.insert_text((78, y), f"{kind:<13} {counts[kind]:>5}", fontsize=9)
+            y += 20
+        y += 16
+        legend.insert_text((48, y), "unseen = trigger word present, never consumed by the pipeline.", fontsize=8)
+        source.save(out / "proof.pdf", garbage=3, deflate=True)
+
+
+# ------------------------------------------------------------------------- html
+
+
+HTML = """<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<header class="top">
+  <div class="titles">
+    <h1>__TITLE__</h1>
+    <p class="doc">__DOC__</p>
+  </div>
+  <div class="tools">
+    <span class="hint">клик по карточке — переход к странице</span>
+    <button id="zoom-out" title="мельче">A−</button>
+    <button id="zoom-in" title="крупнее">A+</button>
+  </div>
+</header>
+<div class="app">
+  <main class="pages" id="pages"></main>
+  <aside class="panel">
+    <div class="chips" id="chips"></div>
+    <div class="groups" id="groups"></div>
+  </aside>
+</div>
+<script type="application/json" id="data">__DATA__</script>
+<script src="viewer.js"></script>
+</body>
+</html>
+"""
+
+
+def write_html(out: Path, title: str, doc_line: str, data: dict):
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    payload = payload.replace("</", "<\\/")
+    html = (HTML.replace("__TITLE__", _escape(title))
+                .replace("__DOC__", _escape(doc_line))
+                .replace("__DATA__", payload))
+    (out / "index.html").write_text(html, encoding="utf-8")
+
+
+def _escape(text: str) -> str:
+    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
+# ------------------------------------------------------------------------- main
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--pdf", type=Path, required=True)
+    parser.add_argument("--prepared", type=Path, required=True)
+    parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--routes", type=Path)
+    parser.add_argument("--facts", type=Path)
+    parser.add_argument("--project", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--dpi", type=int, default=110)
+    parser.add_argument("--title", default="")
+    parser.add_argument("--no-proof", action="store_true", help="skip the annotated PDF")
+    args = parser.parse_args(argv)
+
+    if args.out.exists():
+        shutil.rmtree(args.out)
+    args.out.mkdir(parents=True)
+
+    doc = load_json(args.prepared)
+    evidence = load_json(args.evidence)
+    records = (evidence or {}).get("records") or records_from_prepared(doc)
+    routes = load_json(args.routes)
+    facts = load_json(args.facts)
+    project = load_json(args.project)
+
+    items, accounted = build_items(routes, facts, project)
+    unseen = build_unseen(records, accounted)
+    items.extend(unseen)
+
+    pages, page_warnings = render_pages(args.pdf, doc, args.out, args.dpi)
+    boxes, box_warnings = build_boxes(items, records, pages, args.dpi)
+    for page in pages:
+        page["boxes"] = [b for b in boxes.values() if b["page"] == page["page"]]
+
+    counts = {}
+    for entry in items:
+        counts[entry["kind"]] = counts.get(entry["kind"], 0) + 1
+    boxes_per_kind = {}
+    for box in boxes.values():
+        boxes_per_kind[box["kind"]] = boxes_per_kind.get(box["kind"], 0) + 1
+
+    title = args.title or f"Разбор: {args.pdf.name}"
+    doc_line = (f"{doc['document'].get('page_count')} стр · "
+                f"sha256 {doc['document'].get('sha256', '')[:12]} · "
+                f"{len(records)} блоков · {len(boxes)} рамок")
+
+    data = {
+        "title": title,
+        "document": doc["document"],
+        "counts": counts,
+        "boxCounts": boxes_per_kind,
+        "kinds": {k: {"label": v[0], "color": v[1]} for k, v in KINDS.items()},
+        "pages": pages,
+        "items": items,
+    }
+    write_html(args.out, title, doc_line, data)
+    (args.out / "viewer.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    for name in ("viewer.css", "viewer.js"):
+        shutil.copy(ASSETS / name, args.out / name)
+    if not args.no_proof:
+        try:
+            render_proof(args.pdf, doc, boxes, counts, args.out)
+        except Exception as error:  # a broken proof must not hide the viewer
+            page_warnings.append(f"proof.pdf skipped: {type(error).__name__}: {error}")
+
+    print(json.dumps({
+        "out": str(args.out),
+        "pages": len(pages),
+        "items": counts,
+        "boxes": len(boxes),
+        "unaccounted_triggers": len(unseen),
+        "warnings": page_warnings + box_warnings[:12],
+        "warning_count": len(page_warnings) + len(box_warnings),
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
