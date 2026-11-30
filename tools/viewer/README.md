@@ -82,6 +82,18 @@ bash tools/viewer/all.sh
 Then open `output/viewer/fresh-ocr/index.html` in a browser (`file://`, no
 server), or `output/viewer/fresh-ocr/proof.pdf` for the annotated copy.
 
+## Navigation
+
+The sticky header can jump to any page: type a number in **page** and press
+Enter. The field's placeholder shows the page currently at the middle of the
+screen. `+` / `−` zoom, `0` fits the width, and the percentage button resets
+zoom. Zoom now passes fit-width; the old `1400px` cap stopped `A+` from doing
+anything on a wide screen. When zoomed in, `←` / `→` scroll the page strip and
+the column gets its own horizontal scroll, so pages never slide under the panel.
+
+Links are shareable. Opening a card writes `#item-route-1` to the address and
+`#p13` jumps to a page on load; refreshing re-opens the linked card.
+
 A single bundle can also be rendered directly:
 
 ```sh
@@ -138,7 +150,8 @@ showing the wrong view.
 The primary bundle also publishes `project.xlsx` first, and the viewer opens
 with **«Ячейки Excel»** at the top: one card per written cell
 (`sheet!cell = value`), its field, row and header path, plus a link to the
-actual workbook.
+actual workbook. **open cell** on a write card opens `workbook-preview.html` at
+that exact `sheet!cell` and highlights it for a few seconds.
 
 ## Tags
 
@@ -167,6 +180,20 @@ wrote.
 | amber | Примечания (`note`) | a reading that was refused, with a reason |
 | red | Без карточки (`unseen`) | trigger word present, **never consumed** by the pipeline |
 | grey | Ячейки Excel (`write`) | a cell actually written to the workbook |
+
+## Confidence lens
+
+OCR blocks carry the extractor's confidence. **confidence N** turns on a lens:
+red outline under 30%, amber under 60%, and every block is shown so flagged ones
+are visible. The number on the button is how many OCR blocks fall under 30%. The
+button is hidden for the no-OCR bundle, where all text is native.
+
+Each card's source trace gets a small `OCR 24%` badge for its weakest source,
+and each source chip repeats that block's own score. Native-text blocks have no
+score and are never flagged.
+
+This is evidence quality, not a pipeline verdict: a clean-looking line can still
+carry a low score, and a low score does not mean the extracted value is wrong.
 
 ## «all blocks»
 

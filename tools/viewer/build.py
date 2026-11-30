@@ -681,8 +681,20 @@ HTML = """<!doctype html>
        title="open the sheet grid in a new tab">open table</a>
     <button id="toggle-blocks" title="show every extracted block, including unused ones">all blocks</button>
     <button id="toggle-order" title="block order: a number on every block and an arrow to the next">order</button>
-    <button id="zoom-out" title="smaller">A−</button>
-    <button id="zoom-in" title="larger">A+</button>
+    <button id="toggle-confidence" title="highlight low-confidence OCR blocks (red: under 30%, amber: under 60%)">confidence</button>
+    <span id="lens-legend" class="lens-legend" hidden>
+      <span class="sw low"></span>уверенность OCR &lt;30%
+      <span class="sw mid"></span>&lt;60%
+    </span>
+    <label class="jump" title="jump to a page">page
+      <input id="page-jump" type="number" min="1" inputmode="numeric" placeholder="1">
+      <span class="jump-total">/ __PAGES__</span>
+    </label>
+    <button id="pan-left" class="pan" title="scroll pages left" hidden>←</button>
+    <button id="pan-right" class="pan" title="scroll pages right" hidden>→</button>
+    <button id="zoom-out" title="smaller (−)">A−</button>
+    <button id="zoom-in" title="larger (+)">A+</button>
+    <button id="zoom-fit" class="zoom-fit" title="fit width (0)">100%</button>
   </div>
 </header>
 <div class="app">
@@ -724,6 +736,7 @@ def write_html(out: Path, title: str, doc_line: str, data: dict):
     payload = payload.replace("</", "<\\/")
     html = (HTML.replace("__TITLE__", _escape(title))
                 .replace("__DOC__", _escape(doc_line))
+                .replace("__PAGES__", str(len(data["pages"])))
                 .replace("__DATA__", payload))
     (out / "index.html").write_text(html, encoding="utf-8")
 
@@ -806,11 +819,11 @@ def write_workbook_preview(book_path: Path, out: Path, writes=None) -> int:
                 addr = f"{get_column_letter(c)}{r}"
                 write = write_map.get((ws.title, addr))
                 cls = "write" if write else ""
-                attr = ""
+                attr = f" data-cell=\"{_attr(f'{ws.title}!{addr}')}\""
                 if write:
                     field = write.get("field_key") or ""
                     header = write.get("semantic_header_path") or ""
-                    attr = f" title=\"{_attr(' · '.join(x for x in (field, header) if x))}\""
+                    attr += f" title=\"{_attr(' · '.join(x for x in (field, header) if x))}\""
                 value = "" if cell.value in (None, "") else str(cell.value)
                 span = ""
                 if rowspan > 1:
@@ -875,6 +888,9 @@ table.grid{{border-collapse:separate;border-spacing:0;table-layout:fixed;
   font:10px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace}}
 .grid thead th.corner{{position:sticky;left:0;z-index:4;background:#e9edf1}}
 .grid td.write{{background:#e8f2ff;box-shadow:inset 0 0 0 2px #9cc4f2}}
+.grid td.focus{{background:#fff3b0;box-shadow:inset 0 0 0 3px #d29922;
+  animation:pulse 1.1s ease-in-out 2}}
+@keyframes pulse{{50%{{background:#ffe58a}}}}
 .warn{{margin:0 0 12px;padding:7px 11px;border:1px solid #f0c2c7;border-radius:6px;
   background:#fff4f4;color:#a11b27;font-size:12px}}
 @media (max-width:640px){{
@@ -895,6 +911,22 @@ table.grid{{border-collapse:separate;border-spacing:0;table-layout:fixed;
 {note}
 {''.join(sections)}
 </div>
+<script>
+(function () {{
+  var raw = decodeURIComponent((location.hash || "").replace(/^#/, ""));
+  if (raw.indexOf("cell=") !== 0) return;
+  var key = raw.slice(5);
+  var cells = document.querySelectorAll("[data-cell]");
+  for (var i = 0; i < cells.length; i++) {{
+    if (cells[i].getAttribute("data-cell") !== key) continue;
+    var cell = cells[i];
+    cell.classList.add("focus");
+    cell.scrollIntoView({{ block: "center", inline: "center" }});
+    window.setTimeout(function () {{ cell.classList.remove("focus"); }}, 5000);
+    break;
+  }}
+}})();
+</script>
 </body></html>"""
     (out / "workbook-preview.html").write_text(html, encoding="utf-8")
     return total

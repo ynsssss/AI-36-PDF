@@ -18,6 +18,12 @@
   var searchResults = document.getElementById("search-results");
   var coverageEl = document.getElementById("coverage");
   var coverageText = document.getElementById("coverage-text");
+  var pageJump = document.getElementById("page-jump");
+  var zoomFit = document.getElementById("zoom-fit");
+  var panLeft = document.getElementById("pan-left");
+  var panRight = document.getElementById("pan-right");
+  var confidenceBtn = document.getElementById("toggle-confidence");
+  var lensLegend = document.getElementById("lens-legend");
 
   var ORDER = ["route", "installation", "fact", "material", "apparatus",
                "note", "unseen", "write"];
@@ -303,6 +309,25 @@
     pop.style.top = Math.round(top) + "px";
   }
 
+  /* OCR confidence comes from the extractor, not from this viewer. Two tiers
+     are enough to separate "check this" from "probably fine". */
+  var CONF_LOW = 0.3;
+  var CONF_MID = 0.6;
+
+  function confClass(block) {
+    if (block.method !== "ocr" || block.score == null) return "";
+    if (block.score < CONF_LOW) return " conf-low";
+    if (block.score < CONF_MID) return " conf-mid";
+    return "";
+  }
+
+  function confLabel(score) {
+    if (score == null) return "";
+    var pct = score * 100;
+    if (pct > 0 && pct < 1) return "<1%";
+    return Math.round(pct) + "%";
+  }
+
   function renderPages() {
     data.pages.forEach(function (page) {
       page.boxes.forEach(function (box) {
@@ -340,7 +365,8 @@
 
       var overlay = el("div", "ov");
       page.boxes.forEach(function (box) {
-        var node = el("span", "box k-" + box.kind + (box.method === "ocr" ? " ocr" : ""));
+        var node = el("span", "box k-" + box.kind +
+          (box.method === "ocr" ? " ocr" : "") + confClass(box));
         node.style.left = box.x + "%";
         node.style.top = box.y + "%";
         node.style.width = box.w + "%";
@@ -361,7 +387,8 @@
       if (page.blocks && page.blocks.length) {
         var plain = el("div", "ov");
         page.blocks.forEach(function (block) {
-          var node = el("span", "box block" + (block.method === "ocr" ? " ocr" : ""));
+          var node = el("span", "box block" +
+            (block.method === "ocr" ? " ocr" : "") + confClass(block));
           node.style.left = block.x + "%";
           node.style.top = block.y + "%";
           node.style.width = block.w + "%";
@@ -474,8 +501,23 @@
       if (i) wrap.appendChild(el("span", "trace-arrow", "↓"));
       var row = el("div", "trace-row t-" + (step.state || "ok"));
       row.appendChild(el("span", "trace-label", step.label));
-      row.appendChild(el("span", "trace-value", step.value || "—"));
+      var value = el("span", "trace-value", step.value || "—");
+      row.appendChild(value);
       if (step.state === "source") {
+        var shaky = null;
+        (entry.refs || []).forEach(function (ref) {
+          var block = blockData.get(ref);
+          if (!block || block.method !== "ocr" || block.score == null) return;
+          if (block.score >= CONF_MID) return;
+          if (!shaky || block.score < shaky.score) shaky = block;
+        });
+        if (shaky) {
+          var pct = confLabel(shaky.score);
+          var badge = el("span", "conf-badge" + (shaky.score < CONF_LOW ? "" : " mid"),
+            "OCR " + pct);
+          badge.title = "самый слабый источник распознан с уверенностью " + pct;
+          value.appendChild(badge);
+        }
         var target = (entry.refs || []).find(function (ref) { return boxesByRef.has(ref); });
         if (target) {
           row.classList.add("clickable");
@@ -497,6 +539,12 @@
 
     var card = el("details", "item k-" + entry.kind);
     card.id = "item-" + entry.id;
+    card.addEventListener("toggle", function () {
+      if (!card.open) return;
+      var group = card.closest("details.group");
+      if (group) group.open = true;
+      setHash("#item-" + entry.id);
+    });
 
     var summary = el("summary");
     var dot = el("span", "dot");
@@ -524,6 +572,21 @@
       go.title = "this item has no box on the page";
     }
     summary.appendChild(go);
+
+    if (entry.kind === "write") {
+      var key = (entry.title || "").split(" = ")[0].trim();
+      if (key) {
+        var cellLink = el("a", "go", "open cell");
+        var preview = (data.workbook && data.workbook.preview) || "workbook-preview.html";
+        cellLink.href = preview + "#cell=" + encodeURIComponent(key);
+        cellLink.target = "_blank";
+        cellLink.rel = "noopener";
+        cellLink.title = "open " + key + " in the table";
+        cellLink.addEventListener("click", function (event) { event.stopPropagation(); });
+        summary.appendChild(cellLink);
+      }
+    }
+
     card.appendChild(summary);
 
     var body = el("div", "body");
@@ -542,7 +605,11 @@
       entry.refs.forEach(function (ref) {
         var meta = refMeta.get(ref) || {};
         var label = meta.page ? "стр. " + meta.page : ref;
-        var button = el("button", "ref", label + (meta.method === "ocr" ? " · OCR" : ""));
+        var block = blockData.get(ref);
+        var conf = block && block.method === "ocr" && block.score != null &&
+          block.score < CONF_MID ? " · " + confLabel(block.score) : "";
+        var button = el("button", "ref",
+          label + (meta.method === "ocr" ? " · OCR" : "") + conf);
         button.title = ref;
         if (boxesByRef.has(ref)) {
           button.addEventListener("click", function () { locate(entry, ref, true); });
@@ -799,16 +866,160 @@
     Array.prototype.forEach.call(pagesEl.querySelectorAll(".page"), function (page) {
       page.style.width = width + "px";
     });
+    if (zoomFit) {
+      zoomFit.textContent = Math.round(zoom * 100) + "%";
+      zoomFit.classList.toggle("off", zoom !== 1);
+    }
+    if (panLeft) panLeft.hidden = zoom === 1;
+    if (panRight) panRight.hidden = zoom === 1;
+  }
+
+  function panPages(direction) {
+    if (!pagesEl.scrollBy) return;
+    pagesEl.scrollBy({
+      left: direction * Math.round(pagesEl.clientWidth * 0.7),
+      behavior: "smooth",
+    });
+  }
+
+  function setZoom(value) {
+    zoom = Math.max(0.5, Math.min(1.8, Math.round(value * 100) / 100));
+    applyZoom();
   }
 
   document.getElementById("zoom-in").addEventListener("click", function () {
-    zoom = Math.min(1.8, Math.round((zoom + 0.15) * 100) / 100);
-    applyZoom();
+    setZoom(zoom + 0.15);
   });
   document.getElementById("zoom-out").addEventListener("click", function () {
-    zoom = Math.max(0.5, Math.round((zoom - 0.15) * 100) / 100);
-    applyZoom();
+    setZoom(zoom - 0.15);
   });
+  if (zoomFit) {
+    zoomFit.addEventListener("click", function () { setZoom(1); });
+  }
+  if (panLeft) panLeft.addEventListener("click", function () { panPages(-1); });
+  if (panRight) panRight.addEventListener("click", function () { panPages(1); });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    var tag = (event.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" ||
+        event.target.isContentEditable) return;
+    if (event.key === "+" || event.key === "=") {
+      event.preventDefault();
+      setZoom(zoom + 0.15);
+    } else if (event.key === "-" || event.key === "_") {
+      event.preventDefault();
+      setZoom(zoom - 0.15);
+    } else if (event.key === "0") {
+      event.preventDefault();
+      setZoom(1);
+    }
+  });
+
+  /* ----------------------------------------------------------- navigation */
+
+  function setHash(hash) {
+    try {
+      history.replaceState(null, "", hash);
+    } catch (err) {
+      try { location.replace(hash); } catch (e) { location.hash = hash; }
+    }
+  }
+
+  function flashPage(section) {
+    section.classList.remove("flash");
+    void section.offsetWidth;
+    section.classList.add("flash");
+    window.setTimeout(function () { section.classList.remove("flash"); }, 1600);
+  }
+
+  function gotoPage(value) {
+    var total = data.pages.length;
+    var n = parseInt(value, 10);
+    if (!n || n < 1) n = 1;
+    if (n > total) n = total;
+    var section = document.getElementById("p" + n);
+    if (!section) return;
+    section.scrollIntoView({ behavior: "smooth", block: "start" });
+    flashPage(section);
+    if (pageJump) {
+      pageJump.value = "";
+      pageJump.placeholder = String(n);
+    }
+    setHash("#p" + n);
+  }
+
+  if (pageJump) {
+    pageJump.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        gotoPage(pageJump.value);
+      }
+    });
+    pageJump.addEventListener("change", function () {
+      if (pageJump.value) gotoPage(pageJump.value);
+    });
+  }
+
+  function initPageTracker() {
+    if (!pageJump || !("IntersectionObserver" in window)) return;
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        if (document.activeElement === pageJump) return;
+        pageJump.placeholder = entry.target.id.replace(/^p/, "");
+      });
+    }, { rootMargin: "-50% 0px -49% 0px", threshold: 0 });
+    Array.prototype.forEach.call(pagesEl.querySelectorAll(".page"), function (page) {
+      observer.observe(page);
+    });
+  }
+
+  function openFromHash() {
+    var hash = location.hash || "";
+    var pageMatch = /^#p(\d+)$/.exec(hash);
+    if (pageMatch) {
+      var section = document.getElementById("p" + pageMatch[1]);
+      if (section) flashPage(section);
+      return;
+    }
+    var itemMatch = /^#item-(.+)$/.exec(hash);
+    if (!itemMatch) return;
+    var id = itemMatch[1];
+    try { id = decodeURIComponent(id); } catch (err) { /* keep raw */ }
+    var card = document.getElementById("item-" + id);
+    if (!card) return;
+    var group = card.closest("details.group");
+    if (group) group.open = true;
+    card.open = true;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  /* ----------------------------------------------------------- confidence */
+
+  function wireConfidence() {
+    if (!confidenceBtn) return;
+    var low = allBlocks.filter(function (block) {
+      return block.method === "ocr" && block.score != null && block.score < CONF_LOW;
+    }).length;
+    if (!low) {
+      confidenceBtn.hidden = true;
+      return;
+    }
+    confidenceBtn.textContent = "confidence " + low;
+    confidenceBtn.title = "highlight low-confidence OCR blocks: " +
+      low + " under 30%, amber under 60%";
+    confidenceBtn.addEventListener("click", function () {
+      var on = document.body.classList.toggle("lens-conf");
+      confidenceBtn.classList.toggle("on", on);
+      if (lensLegend) lensLegend.hidden = !on;
+      if (on && !pagesEl.classList.contains("show-blocks")) {
+        pagesEl.classList.add("show-blocks");
+        blocksBtn.classList.add("on");
+        blocksBtn.textContent = "hide blocks";
+      }
+    });
+  }
 
   var blocksBtn = document.getElementById("toggle-blocks");
   blocksBtn.addEventListener("click", function () {
@@ -891,4 +1102,7 @@
   wireOrderNumbers();
   initCoverage();
   applyZoom();
+  initPageTracker();
+  openFromHash();
+  wireConfidence();
 })();
