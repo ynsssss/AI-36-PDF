@@ -483,7 +483,7 @@ HTML = """<!doctype html>
        title="download the run workbook with audit sheets">export xlsx + audit</a>
     <a id="workbook-preview" class="link-button" href="workbook-preview.html"
        target="_blank" rel="noopener" hidden
-       title="open written cells in a new tab">open table</a>
+       title="open the sheet grid in a new tab">open table</a>
     <button id="toggle-blocks" title="show every extracted block, including unused ones">all blocks</button>
     <button id="toggle-order" title="block order: a number on every block and an arrow to the next">order</button>
     <button id="zoom-out" title="smaller">A−</button>
@@ -542,112 +542,160 @@ def _plural(n: int, one: str, few: str, many: str) -> str:
 
 
 def write_workbook_preview(book_path: Path, out: Path, writes=None) -> int:
-    """Write a compact HTML read-back of the cells the pipeline wrote.
+    """Write a spreadsheet-shaped HTML read-back of the whole visible grid.
 
-    The old preview dumped every non-empty cell of the template into one giant
-    table row, which was unreadable. Here one row is one written cell, grouped
-    by sheet, and the value is read back from the saved workbook.
+    Every cell in the used rectangle is rendered, including empty ones, with
+    Excel-style column letters and row numbers. Merged ranges stay merged, and
+    cells written by the pipeline are highlighted. Values are read back from
+    the saved workbook, not from the run payload.
     """
     import openpyxl
+    from openpyxl.utils import get_column_letter
 
     book = openpyxl.load_workbook(book_path, data_only=True)
-    groups = {}
+    write_map = {}
     missing = 0
-    if writes:
-        for write in writes:
-            sheet = write.get("sheet") or "—"
-            addr = write.get("cell") or "—"
-            actual = None
-            if sheet in book.sheetnames and addr != "—":
-                actual = book[sheet][addr].value
-            value = write.get("value") if actual is None else actual
-            if actual is None:
-                missing += 1
-            groups.setdefault(sheet, []).append((addr, write, value))
-    else:
-        for ws in book.worksheets:
-            for row in ws.iter_rows():
-                for cell in row:
-                    if cell.value in (None, ""):
-                        continue
-                    groups.setdefault(ws.title, []).append((cell.coordinate, {}, cell.value))
+    for write in writes or []:
+        sheet = write.get("sheet") or ""
+        addr = write.get("cell") or ""
+        actual = None
+        if sheet in book.sheetnames and addr:
+            actual = book[sheet][addr].value
+        if actual is None:
+            missing += 1
+        write_map[(sheet, addr)] = write
 
-    total = sum(len(rows) for rows in groups.values())
+    total = len(writes or [])
     sections = []
-    for sheet in book.sheetnames:
-        rows = groups.get(sheet)
-        if not rows:
+    for ws in book.worksheets:
+        last_row = 0
+        last_col = 0
+        filled = 0
+        for row in ws.iter_rows():
+            for cell in row:
+                if cell.value in (None, ""):
+                    continue
+                filled += 1
+                last_row = max(last_row, cell.row)
+                last_col = max(last_col, cell.column)
+        if not last_row or not last_col:
             continue
+
+        # Keep only the part of each merged range that is inside the visible
+        # rectangle, so the table never grows past the non-empty area.
+        merged = {}
+        covered = set()
+        for rng in ws.merged_cells.ranges:
+            min_col, min_row, max_col, max_row = rng.bounds
+            if min_row > last_row or min_col > last_col:
+                continue
+            max_row = min(max_row, last_row)
+            max_col = min(max_col, last_col)
+            merged[(min_row, min_col)] = (max_row - min_row + 1, max_col - min_col + 1)
+            for r in range(min_row, max_row + 1):
+                for c in range(min_col, max_col + 1):
+                    if (r, c) != (min_row, min_col):
+                        covered.add((r, c))
+
+        head = "".join(
+            f"<th class=colhead>{get_column_letter(c)}</th>"
+            for c in range(1, last_col + 1))
         body = []
-        for addr, write, value in rows:
-            field = write.get("field_key") or "—"
-            row_no = write.get("row")
-            header = write.get("semantic_header_path") or ""
-            human = header or field
-            key_line = field + (f" · строка {row_no}" if row_no is not None else "")
-            shown = "—" if value in (None, "") else str(value)
+        for r in range(1, last_row + 1):
+            cells = []
+            for c in range(1, last_col + 1):
+                if (r, c) in covered:
+                    continue
+                rowspan, colspan = merged.get((r, c), (1, 1))
+                cell = ws.cell(row=r, column=c)
+                addr = f"{get_column_letter(c)}{r}"
+                write = write_map.get((ws.title, addr))
+                cls = "write" if write else ""
+                attr = ""
+                if write:
+                    field = write.get("field_key") or ""
+                    header = write.get("semantic_header_path") or ""
+                    attr = f" title=\"{_attr(' · '.join(x for x in (field, header) if x))}\""
+                value = "" if cell.value in (None, "") else str(cell.value)
+                span = ""
+                if rowspan > 1:
+                    span += f" rowspan={rowspan}"
+                if colspan > 1:
+                    span += f" colspan={colspan}"
+                cells.append(
+                    f"<td class=\"{cls}\"{span}{attr}>{_escape(value)}</td>")
             body.append(
-                f"<tr><td class=cell>{_escape(addr)}</td>"
-                f"<td class=field title=\"{_attr(key_line)}\">"
-                f"<span class=what>{_escape(human)}</span>"
-                f"<span class=key>{_escape(key_line)}</span></td>"
-                f"<td class=value>{_escape(shown)}</td></tr>")
+                f"<tr><th class=rowhead>{r}</th>{''.join(cells)}</tr>")
+
+        written = sum(1 for w in (writes or []) if w.get("sheet") == ws.title)
+        count = (f"{written} {_plural(written, 'запись', 'записи', 'записей')}"
+                 if writes else f"{filled} заполнено")
         sections.append(
-            f"<section><h2>{_escape(sheet)}"
-            f"<span>{len(rows)} {_plural(len(rows), 'ячейка', 'ячейки', 'ячеек')}</span>"
-            f"</h2><table><colgroup><col class=c-addr><col class=c-field><col></colgroup>"
-            f"<thead><tr><th>Ячейка</th><th>Поле в шаблоне</th><th>Значение</th></tr></thead>"
-            f"<tbody>{''.join(body)}</tbody></table></section>")
+            f"<section><h2>{_escape(ws.title)}"
+            f"<span>{last_row} {_plural(last_row, 'строка', 'строки', 'строк')} × "
+            f"{last_col} {_plural(last_col, 'колонка', 'колонки', 'колонок')} · {count}</span>"
+            f"</h2><div class=grid-wrap><table class=grid>"
+            f"<thead><tr><th class=\"corner\"></th>{head}</tr></thead>"
+            f"<tbody>{''.join(body)}</tbody></table></div></section>")
 
     note = ""
     if writes and missing:
-        note = (f"<p class=warn>{missing} из {total} ячеек не найдены в файле — "
+        note = (f"<p class=warn>{missing} из {total} записей не найдены в файле — "
                 f"это расхождение, а не пустой шаблон.</p>")
     html = f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Записанные ячейки · {_escape(book_path.name)}</title>
+<title>Все поля · {_escape(book_path.name)}</title>
 <style>
 *{{box-sizing:border-box}}
 body{{margin:0;background:#f6f8fa;color:#1f2328;
   font:13px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}}
-.wrap{{max-width:1040px;margin:0 auto;padding:20px 18px 44px}}
-header{{margin:0 0 16px}}
+.wrap{{max-width:1600px;margin:0 auto;padding:20px 18px 44px}}
+header{{margin:0 0 12px}}
 h1{{font-size:18px;margin:0 0 3px}}
 .summary{{color:#656d76;font-size:12px;margin:0}}
+.legend{{display:flex;align-items:center;gap:14px;margin:10px 0 14px;
+  color:#656d76;font-size:11.5px}}
+.legend .sw{{display:inline-block;width:12px;height:12px;margin-right:5px;
+  vertical-align:-2px;border:1px solid #c9d0d6;background:#fff}}
+.legend .sw.write{{border-color:#7fb0ea;background:#e8f2ff}}
 section{{background:#fff;border:1px solid #d8dee4;border-radius:8px;
-  margin:0 0 12px;overflow:hidden}}
+  margin:0 0 14px;overflow:hidden}}
 h2{{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
   font-size:13.5px;margin:0;padding:9px 14px;border-bottom:1px solid #eaeef2;
   background:#fbfcfd}}
 h2 span{{color:#656d76;font-size:11px;font-weight:400}}
-table{{width:100%;border-collapse:collapse;table-layout:fixed}}
-col.c-addr{{width:84px}} col.c-field{{width:230px}}
-th,td{{padding:6px 12px;text-align:left;vertical-align:top;
-  border-bottom:1px solid #eef1f4;overflow-wrap:anywhere}}
-tr:last-child td{{border-bottom:0}}
-th{{font-size:10.5px;color:#656d76;text-transform:uppercase;letter-spacing:.04em;
-  background:#fff;font-weight:600}}
-td.cell{{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#0969da}}
-td.field{{font-size:12px;line-height:1.35}}
-td.field .what{{display:block;color:#1f2328}}
-td.field .key{{display:block;margin-top:1px;color:#656d76;
-  font:10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}}
-td.value{{font-size:13px}}
+.grid-wrap{{overflow:auto;max-height:74vh}}
+table.grid{{border-collapse:separate;border-spacing:0;table-layout:fixed;
+  width:max-content;min-width:100%}}
+.grid th,.grid td{{border-right:1px solid #e1e5ea;border-bottom:1px solid #e1e5ea;
+  padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere;
+  width:132px;min-width:132px;max-width:132px;height:24px;
+  font-size:11.5px;line-height:1.3;background:#fff}}
+.grid thead th{{position:sticky;top:0;z-index:3;height:23px;padding:3px 4px;
+  text-align:center;background:#f1f4f7;color:#57606a;
+  font:600 10px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace}}
+.grid th.rowhead{{position:sticky;left:0;z-index:2;width:42px;min-width:42px;
+  max-width:42px;text-align:right;background:#f1f4f7;color:#57606a;
+  font:10px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace}}
+.grid thead th.corner{{position:sticky;left:0;z-index:4;background:#e9edf1}}
+.grid td.write{{background:#e8f2ff;box-shadow:inset 0 0 0 2px #9cc4f2}}
 .warn{{margin:0 0 12px;padding:7px 11px;border:1px solid #f0c2c7;border-radius:6px;
   background:#fff4f4;color:#a11b27;font-size:12px}}
 @media (max-width:640px){{
-  .wrap{{padding:14px 10px 32px}} col.c-field{{width:130px}}
-  th,td{{padding:5px 8px}}
+  .wrap{{padding:14px 8px 32px}}
+  .grid th,.grid td{{width:112px;min-width:112px;max-width:112px}}
 }}
 </style></head><body>
 <div class="wrap">
 <header>
   <h1>{_escape(book_path.name)}</h1>
-  <p class="summary">{total} {_plural(total, 'записанная ячейка', 'записанные ячейки', 'записанных ячеек')} ·
+  <p class="summary">{total} {_plural(total, 'запись', 'записи', 'записей')} ·
     {len(sections)} {_plural(len(sections), 'лист', 'листа', 'листов')} ·
-    прочитано напрямую из файла, без Excel. Показаны только записанные ячейки,
-    не заголовки шаблона.</p>
+    прочитано напрямую из файла, без Excel. Показаны все поля шаблона,
+    включая пустые ячейки.</p>
+  <div class="legend"><span><span class="sw write"></span>записано</span>
+    <span><span class="sw"></span>шаблон или пусто</span></div>
 </header>
 {note}
 {''.join(sections)}
@@ -655,6 +703,7 @@ td.value{{font-size:13px}}
 </body></html>"""
     (out / "workbook-preview.html").write_text(html, encoding="utf-8")
     return total
+
 
 
 def _attr(text: str) -> str:

@@ -100,9 +100,10 @@ template-only file opens at the first filled cell, because the data starts in
 columns `I`/`N`/`O`/`AA`/`AC`, not at `A1`.
 
 **«open table»** opens `workbook-preview.html` in a new tab, a direct read-back
-of the written cells in the saved `.xlsx`: one row per cell with its sheet,
-address, field and value, no Excel involved. Use it to distinguish an empty file
-from an app that is showing the wrong view.
+of the saved `.xlsx`. Each sheet is shown as a spreadsheet grid: column letters,
+row numbers, all template fields and empty cells, with written cells highlighted.
+No Excel involved. Use it to distinguish an empty file from an app that is
+showing the wrong view.
 
 The primary bundle also publishes `project.xlsx` first, and the viewer opens
 with **«Записано в xlsx»** at the top: one card per written cell
