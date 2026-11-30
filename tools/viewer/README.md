@@ -26,6 +26,11 @@ the documented offline example in `README.md`; the viewer no longer reads it.
 
 **Dashed outline = OCR.** Solid = native text layer. Same page, different channel.
 
+Each card has a **«в PDF»** button, and the card body lists one clickable chip per
+source block (`стр. 8`, `стр. 13 · OCR`). Clicking either scrolls to that page
+and pulses the exact block. A dashed chip means the block exists but has no
+rectangle on the page.
+
 ## Why
 
 The JSON artifacts are hard to trust because they are invisible. You cannot see

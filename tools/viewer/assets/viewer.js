@@ -19,6 +19,7 @@
   var refItems = new Map();   // "p8:native_text:8" -> [itemId]
   var itemById = new Map();
   var boxesByRef = new Map();
+  var refMeta = new Map();    // ref -> { page, method } from the page payload
   var current = [];           // boxes currently flashed
   var zoom = 1;
 
@@ -33,6 +34,12 @@
 
   function renderPages() {
     data.pages.forEach(function (page) {
+      ((page.boxes || []).concat(page.blocks || [])).forEach(function (block) {
+        if (!refMeta.has(block.ref)) {
+          refMeta.set(block.ref, { page: page.page, method: block.method });
+        }
+      });
+
       var section = el("section", "page");
       section.id = "p" + page.page;
 
@@ -152,24 +159,44 @@
     if (entry.status === "held") summary.appendChild(el("span", "badge held", "удержано"));
     if (entry.status === "unseen") summary.appendChild(el("span", "badge unseen", "не разобрано"));
 
-    var go = el("button", "go", "→");
+    var go = el("button", "go", "в PDF");
     var target = entry.refs.find(function (r) { return boxesByRef.has(r); });
     if (target) {
-      go.title = target;
+      go.title = "показать источник: " + target;
       go.addEventListener("click", function (event) {
         event.preventDefault();
         event.stopPropagation();
-        locate(entry, target);
+        locate(entry, target, true);
       });
     } else {
       go.disabled = true;
-      go.title = "нет рамки на странице";
+      go.title = "у этого элемента нет рамки на странице";
     }
     summary.appendChild(go);
     card.appendChild(summary);
 
     var body = el("div", "body");
     if (entry.sub) body.appendChild(el("p", "sub", entry.sub));
+
+    if (entry.refs.length) {
+      var sources = el("div", "refs");
+      sources.appendChild(el("span", "refs-label", "источники"));
+      entry.refs.forEach(function (ref) {
+        var meta = refMeta.get(ref) || {};
+        var label = meta.page ? "стр. " + meta.page : ref;
+        var button = el("button", "ref", label + (meta.method === "ocr" ? " · OCR" : ""));
+        button.title = ref;
+        if (boxesByRef.has(ref)) {
+          button.addEventListener("click", function () { locate(entry, ref, true); });
+        } else {
+          button.classList.add("plain");
+          button.title = ref + " (блок без рамки на странице)";
+        }
+        sources.appendChild(button);
+      });
+      body.appendChild(sources);
+    }
+
     if (entry.fields && entry.fields.length) {
       var dl = el("dl");
       entry.fields.forEach(function (pair) {
@@ -205,7 +232,7 @@
     pagesEl.classList.remove("focusing");
   }
 
-  function locate(entry, ref) {
+  function locate(entry, ref, fromPanel) {
     clearFocus();
     var page = null;
     (boxesByRef.get(ref) || []).forEach(function (node) {
@@ -225,7 +252,7 @@
       card.open = true;
       var group = card.closest("details.group");
       if (group) group.open = true;
-      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (!fromPanel) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
     window.setTimeout(clearFocus, 3200);
   }

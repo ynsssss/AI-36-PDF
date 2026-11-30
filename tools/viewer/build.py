@@ -391,7 +391,7 @@ HTML = """<!doctype html>
     <p class="doc">__DOC__</p>
   </div>
   <div class="tools">
-    <span class="hint">клик по карточке — переход к странице</span>
+    <span class="hint">кнопка «в PDF» — показать источник на странице</span>
     <button id="toggle-blocks" title="показать все извлечённые блоки, включая неиспользованные">все блоки</button>
     <button id="zoom-out" title="мельче">A−</button>
     <button id="zoom-in" title="крупнее">A+</button>
