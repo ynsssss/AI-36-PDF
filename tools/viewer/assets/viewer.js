@@ -13,8 +13,14 @@
   var popText = document.getElementById("pop-text");
   var popCard = document.getElementById("pop-card");
   var popClose = document.getElementById("pop-close");
+  var searchWrap = document.getElementById("search-wrap");
+  var searchEl = document.getElementById("search");
+  var searchResults = document.getElementById("search-results");
+  var coverageEl = document.getElementById("coverage");
+  var coverageText = document.getElementById("coverage-text");
 
   var ORDER = ["write", "route", "note", "unseen", "installation", "fact", "material", "apparatus"];
+  var TRIGGER = /строительств|монтаж|установк/i;
   var LABEL = {};
   var COLOR = {};
   Object.keys(data.kinds).forEach(function (k) {
@@ -25,9 +31,13 @@
   var refItems = new Map();   // "p8:native_text:8" -> [itemId]
   var itemById = new Map();
   var boxesByRef = new Map();
+  var nodeByRef = new Map();  // ref -> rendered box nodes, claimed or not
   var blockData = new Map();  // ref -> box/block payload, including raw text
+  var allBlocks = [];         // flat index for the block lists and search
   var refMeta = new Map();    // ref -> { page, method } from the page payload
   var current = [];           // boxes currently flashed
+  var unseenItems = [];
+  var unseenCursor = -1;
   var zoom = 1;
 
   function el(tag, cls, text) {
@@ -35,6 +45,39 @@
     if (cls) node.className = cls;
     if (text !== undefined && text !== null && text !== "") node.textContent = String(text);
     return node;
+  }
+
+  function refIndex(ref) {
+    var match = /:(\d+)$/.exec(ref || "");
+    return match ? parseInt(match[1], 10) : null;
+  }
+
+  function pageOf(ref) {
+    var match = /^p(\d+):/.exec(ref || "");
+    return match ? parseInt(match[1], 10) : null;
+  }
+
+  function oneLine(text, limit) {
+    var value = String(text || "").replace(/\s+/g, " ").trim();
+    limit = limit || 240;
+    return value.length <= limit ? value : value.slice(0, limit - 1) + "…";
+  }
+
+  function indexBlock(page, block, claimed) {
+    blockData.set(block.ref, block);
+    if (!refMeta.has(block.ref)) {
+      refMeta.set(block.ref, { page: page.page, method: block.method });
+    }
+    allBlocks.push({
+      ref: block.ref,
+      page: page.page,
+      method: block.method,
+      text: block.text || "",
+      score: block.score,
+      kind: block.kind || "",
+      claimed: claimed,
+      index: refIndex(block.ref)
+    });
   }
 
   /* ------------------------------------------------------------- pages */
@@ -105,6 +148,101 @@
     return layer;
   }
 
+  function setBlockFilter(details, value) {
+    details.dataset.filter = value;
+    Array.prototype.forEach.call(details.querySelectorAll(".bl-filter"), function (button) {
+      button.classList.toggle("on", button.dataset.filter === value);
+    });
+  }
+
+  /* A page-local list of every block: number, text, channel, confidence and
+     whether any artifact claimed it. The number overlay is for the eye; this
+     is for reading and searching on dense drawing pages. */
+  function renderBlockList(page, order) {
+    var details = el("details", "block-list");
+    details.id = "blocks-" + page.page;
+    details.dataset.filter = "all";
+
+    var used = order.filter(function (entry) {
+      return entry.box.kind && entry.box.kind !== "unseen";
+    }).length;
+    var audit = order.filter(function (entry) { return entry.box.kind === "unseen"; }).length;
+    var summary = el("summary");
+    summary.appendChild(el("span", "t", "блоки: " + order.length));
+    summary.appendChild(el("span", "muted",
+      "использовано " + used + " · не разобрано " + audit +
+      " · без дела " + (order.length - used - audit)));
+    details.appendChild(summary);
+
+    var filters = el("div", "bl-filters");
+    [["all", "все"], ["used", "использованные"], ["free", "неиспользованные"]]
+      .forEach(function (def) {
+        var button = el("button", "bl-filter" + (def[0] === "all" ? " on" : ""), def[1]);
+        button.type = "button";
+        button.dataset.filter = def[0];
+        button.addEventListener("click", function () { setBlockFilter(details, def[0]); });
+        filters.appendChild(button);
+      });
+    details.appendChild(filters);
+
+    var rows = el("div", "bl-rows");
+    order.forEach(function (entry) {
+      var box = entry.box;
+      var audit = box.kind === "unseen";
+      var claimed = !!box.kind && !audit;
+      var row = el("button", "bl-row");
+      row.type = "button";
+      row.dataset.ref = box.ref;
+      row.dataset.used = claimed ? "1" : "0";
+      row.title = box.ref;
+      row.appendChild(el("span", "bl-num" + (box.method === "ocr" ? " ocr" : ""),
+        entry.index + 1));
+
+      var body = el("span", "bl-body");
+      body.appendChild(el("span", "bl-text", oneLine(box.text, 240) || "(без текста)"));
+      var meta = box.method === "ocr" ? "OCR" : "native";
+      if (box.method === "ocr" && box.score !== null && box.score !== undefined) {
+        meta += " " + Math.round(Number(box.score) * 100) + "%";
+      }
+      meta += claimed ? " · " + (LABEL[box.kind] || box.kind)
+        : (audit ? " · не разобран" : " · не использован");
+      body.appendChild(el("span", "bl-meta", meta));
+      row.appendChild(body);
+      row.addEventListener("click", function () { focusBlock(box.ref, true); });
+      rows.appendChild(row);
+    });
+    details.appendChild(rows);
+    return details;
+  }
+
+  function focusBlock(ref, reveal) {
+    var nodes = nodeByRef.get(ref) || [];
+    if (!nodes.length) return;
+    if (reveal) {
+      var details = document.getElementById("blocks-" + pageOf(ref));
+      if (details) {
+        details.open = true;
+        setBlockFilter(details, "all");
+      }
+    }
+    clearFocus();
+    var page = null;
+    nodes.forEach(function (node) {
+      node.classList.remove("hidden");
+      node.classList.add("on");
+      current.push(node);
+      if (!page) page = node.closest(".page");
+    });
+    pagesEl.classList.add("focusing");
+    nodes[0].scrollIntoView({ behavior: "smooth", block: "center" });
+    if (page) {
+      page.classList.remove("flash");
+      void page.offsetWidth;
+      page.classList.add("flash");
+    }
+    window.setTimeout(clearFocus, 3200);
+  }
+
   /* Raw text of one stored block, anchored to the number that was pressed. */
   function showBlock(ref, anchor) {
     var box = blockData.get(ref);
@@ -146,20 +284,29 @@
 
   function renderPages() {
     data.pages.forEach(function (page) {
-      ((page.boxes || []).concat(page.blocks || [])).forEach(function (block) {
-        blockData.set(block.ref, block);
-        if (!refMeta.has(block.ref)) {
-          refMeta.set(block.ref, { page: page.page, method: block.method });
-        }
+      page.boxes.forEach(function (box) {
+        indexBlock(page, box, box.kind !== "unseen");
       });
+      (page.blocks || []).forEach(function (block) { indexBlock(page, block, false); });
+
+      var total = page.boxes.length + (page.blocks || []).length;
+      var used = page.boxes.filter(function (box) { return box.kind !== "unseen"; }).length;
+      var audit = page.boxes.filter(function (box) { return box.kind === "unseen"; }).length +
+        (page.blocks || []).filter(function (block) {
+          return TRIGGER.test(block.text || "");
+        }).length;
 
       var section = el("section", "page");
       section.id = "p" + page.page;
 
       var head = el("div", "phead");
-      head.appendChild(el("span", "t", "стр. " + page.page));
-      head.appendChild(el("span", "t", page.px[0] + " × " + page.px[1] + " px · " +
-        page.size_pt[0] + " × " + page.size_pt[1] + " pt"));
+      head.appendChild(el("span", "t", "стр. " + page.page + " · " + total + " блоков"));
+      var stats = el("span", "t");
+      stats.appendChild(document.createTextNode(used + " исп."));
+      if (audit) stats.appendChild(el("b", "gap", " · " + audit + " неразобрано"));
+      stats.appendChild(document.createTextNode(" · " + page.px[0] + " × " + page.px[1] +
+        " px · " + page.size_pt[0] + " × " + page.size_pt[1] + " pt"));
+      head.appendChild(stats);
       section.appendChild(head);
 
       var sheet = el("div", "sheet");
@@ -185,6 +332,8 @@
         overlay.appendChild(node);
         if (!boxesByRef.has(box.ref)) boxesByRef.set(box.ref, []);
         boxesByRef.get(box.ref).push(node);
+        if (!nodeByRef.has(box.ref)) nodeByRef.set(box.ref, []);
+        nodeByRef.get(box.ref).push(node);
       });
       sheet.appendChild(overlay);
 
@@ -198,6 +347,8 @@
           node.style.height = block.h + "%";
           node.title = block.ref;
           plain.appendChild(node);
+          if (!nodeByRef.has(block.ref)) nodeByRef.set(block.ref, []);
+          nodeByRef.get(block.ref).push(node);
         });
         sheet.appendChild(plain);
       }
@@ -214,6 +365,7 @@
       if (order.length) sheet.appendChild(renderOrder(page, order));
 
       section.appendChild(sheet);
+      if (order.length) section.appendChild(renderBlockList(page, order));
       pagesEl.appendChild(section);
     });
   }
@@ -356,6 +508,142 @@
     return card;
   }
 
+  /* --------------------------------------------------------------- search */
+
+  function norm(value) { return String(value || "").toLowerCase(); }
+
+  function itemHaystack(entry) {
+    var parts = [entry.title, entry.sub, entry.text, entry.why];
+    (entry.fields || []).forEach(function (pair) { parts.push(pair[0], pair[1]); });
+    return norm(parts.join(" "));
+  }
+
+  function snippet(text, tokens) {
+    var value = String(text || "").replace(/\s+/g, " ").trim();
+    var lower = value.toLowerCase();
+    var at = -1;
+    tokens.some(function (token) {
+      var found = lower.indexOf(token);
+      if (found >= 0) { at = found; return true; }
+      return false;
+    });
+    if (at < 0) return value.length <= 240 ? value : value.slice(0, 239) + "…";
+    var start = Math.max(0, at - 60);
+    var end = Math.min(value.length, start + 200);
+    return (start ? "…" : "") + value.slice(start, end) + (end < value.length ? "…" : "");
+  }
+
+  function runSearch() {
+    var tokens = norm(searchEl.value).split(/\s+/).filter(Boolean);
+    searchResults.textContent = "";
+    if (!tokens.length) {
+      searchResults.hidden = true;
+      return;
+    }
+
+    var blockHits = allBlocks.filter(function (block) {
+      var text = norm(block.text);
+      return tokens.every(function (token) { return text.indexOf(token) >= 0; });
+    }).sort(function (a, b) {
+      return a.page - b.page || a.index - b.index;
+    });
+    var itemHits = data.items.filter(function (entry) {
+      var hay = itemHaystack(entry);
+      return tokens.every(function (token) { return hay.indexOf(token) >= 0; });
+    });
+    var blocks = blockHits.slice(0, 50);
+    var items = itemHits.slice(0, 15);
+
+    if (!blockHits.length && !itemHits.length) {
+      searchResults.appendChild(el("div", "sr-empty", "ничего не найдено"));
+      searchResults.hidden = false;
+      return;
+    }
+
+    if (blocks.length) {
+      searchResults.appendChild(el("div", "sr-head", "блоки · " + blockHits.length +
+        (blockHits.length > blocks.length ? " · первые " + blocks.length : "")));
+      blocks.forEach(function (block) {
+        var row = el("button", "sr");
+        row.type = "button";
+        var meta = "стр. " + block.page + " · №" + (block.index + 1) + " · " +
+          (block.method === "ocr" ? "OCR" : "native");
+        meta += block.kind === "unseen" ? " · не разобран"
+          : (block.claimed ? " · " + (LABEL[block.kind] || block.kind) : " · не использован");
+        row.appendChild(el("span", "sr-meta", meta));
+        row.appendChild(el("span", "sr-text", snippet(block.text, tokens)));
+        row.addEventListener("click", function () {
+          searchResults.hidden = true;
+          searchEl.blur();
+          focusBlock(block.ref, true);
+        });
+        searchResults.appendChild(row);
+      });
+    }
+
+    if (items.length) {
+      searchResults.appendChild(el("div", "sr-head", "карточки · " + itemHits.length +
+        (itemHits.length > items.length ? " · первые " + items.length : "")));
+      items.forEach(function (entry) {
+        var row = el("button", "sr");
+        row.type = "button";
+        var page = (entry.refs || []).map(pageOf).filter(function (value) { return value; })[0];
+        row.appendChild(el("span", "sr-meta", "карточка · " + (LABEL[entry.kind] || entry.kind) +
+          (page ? " · стр. " + page : "")));
+        row.appendChild(el("span", "sr-text", oneLine(entry.title, 180)));
+        row.addEventListener("click", function () {
+          searchResults.hidden = true;
+          searchEl.blur();
+          var target = (entry.refs || []).find(function (ref) { return boxesByRef.has(ref); });
+          locate(entry, target || (entry.refs || [])[0], true);
+        });
+        searchResults.appendChild(row);
+      });
+    }
+    searchResults.hidden = false;
+  }
+
+  /* ------------------------------------------------------------- coverage */
+
+  function anchorKey(entry) {
+    var ref = (entry.refs || [])[0] || "";
+    var index = refIndex(ref);
+    return [(pageOf(ref) || 1e9), (index === null ? 1e9 : index)];
+  }
+
+  function updateCoverage() {
+    coverageText.textContent = "неразобрано " + unseenItems.length +
+      (unseenCursor >= 0 ? " · " + (unseenCursor + 1) + " / " + unseenItems.length : "");
+  }
+
+  function stepUnseen(delta) {
+    if (!unseenItems.length) return;
+    unseenCursor = unseenCursor < 0
+      ? (delta > 0 ? 0 : unseenItems.length - 1)
+      : (unseenCursor + delta + unseenItems.length) % unseenItems.length;
+    var entry = unseenItems[unseenCursor];
+    var target = (entry.refs || []).find(function (ref) { return boxesByRef.has(ref); });
+    locate(entry, target || (entry.refs || [])[0], true);
+    updateCoverage();
+  }
+
+  function initCoverage() {
+    unseenItems = data.items.filter(function (entry) {
+      return entry.kind === "unseen";
+    }).sort(function (a, b) {
+      var ka = anchorKey(a), kb = anchorKey(b);
+      return ka[0] - kb[0] || ka[1] - kb[1];
+    });
+    if (!unseenItems.length) {
+      coverageEl.hidden = true;
+      return;
+    }
+    coverageEl.hidden = false;
+    updateCoverage();
+    document.getElementById("cov-prev").addEventListener("click", function () { stepUnseen(-1); });
+    document.getElementById("cov-next").addEventListener("click", function () { stepUnseen(1); });
+  }
+
   /* Every number opens the raw stored text, claimed or not. Claimed blocks get
      an extra button to the artifact card. */
   function wireOrderNumbers() {
@@ -395,6 +683,7 @@
     clearFocus();
     var page = null;
     (boxesByRef.get(ref) || []).forEach(function (node) {
+      node.classList.remove("hidden");
       node.classList.add("on");
       current.push(node);
       if (!page) page = node.closest(".page");
@@ -487,6 +776,26 @@
     if (!pop.contains(event.target)) pop.hidden = true;
   }, true);
 
+  searchEl.addEventListener("input", runSearch);
+  searchEl.addEventListener("focus", function () {
+    if (searchEl.value.trim()) runSearch();
+  });
+  searchEl.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      searchEl.value = "";
+      searchResults.hidden = true;
+      searchEl.blur();
+    }
+  });
+  document.addEventListener("click", function (event) {
+    if (!searchWrap.contains(event.target)) searchResults.hidden = true;
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "/" || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    event.preventDefault();
+    searchEl.focus();
+  });
+
   var bookLink = document.getElementById("workbook");
   if (bookLink && data.workbook && data.workbook.file) {
     bookLink.hidden = false;
@@ -514,5 +823,6 @@
   renderPages();
   renderPanel();
   wireOrderNumbers();
+  initCoverage();
   applyZoom();
 })();

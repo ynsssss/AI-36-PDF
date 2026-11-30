@@ -156,6 +156,34 @@ its channel, OCR confidence and (if claimed) its artifact category. This is the
 only place that shows the untouched text, before any route/fact/ledger step.
 Claimed blocks also get an **открыть карточку** button.
 
+## Block inspector
+
+Below every page: `блоки: 218 · использовано 42 · не разобрано 4 · без дела 172`.
+Expand it for a readable list of all blocks in stored order. Each row shows the
+number, raw text, channel, OCR confidence and status. **не разобрано** means a
+trigger block in the coverage audit; **без дела** is any other unused block.
+Filters: **все**, **использованные**, **неиспользованные**. Click a row to
+highlight that block on the page. This is the usable view for dense OCR pages
+where the number overlay is unreadable.
+
+The page header counts consumed and unaccounted trigger blocks:
+`стр. 28 · 218 блоков … 42 исп. · 4 неразобрано`. Those `неразобрано` counts sum
+to the coverage total (98 today).
+
+## Search
+
+The panel search matches **block text** and **card titles/fields/why**. Results
+show page, stored number, channel and claim status; click a block result to
+highlight it, or a card result to open that card and its first source. Press
+`/` to focus the search, `Esc` to clear it.
+
+## Coverage stepper
+
+The red banner shows the total **неразобрано** and a cursor. `‹` / `›` walk
+through those blocks in page order, opening the card and pulsing its source.
+Use it to audit the 98 trigger blocks that currently have no route, note, fact
+or ledger behind them.
+
 The order layer also reveals unclaimed blocks, so it is usable without pressing
 **все блоки** first.
 

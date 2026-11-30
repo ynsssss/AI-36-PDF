@@ -80,6 +80,29 @@ def load_json(path: Path | None):
         return json.load(stream)
 
 
+def prepared_block_facts(doc: dict) -> dict:
+    """Map ref -> {text, score} using the same ref scheme as the evidence index.
+
+    evidence.json carries text but not OCR confidence. Merge the scores from the
+    prepared document so the viewer can show confidence without rebuilding OCR.
+    """
+    facts = {}
+    for page in doc["pages"]:
+        native, ocr = page["native_text"], page["ocr"]
+        if native["status"] == "usable" and native["blocks"]:
+            method, blocks = "native_text", native["blocks"]
+        elif ocr["status"] == "success" and ocr["blocks"]:
+            method, blocks = "ocr", ocr["blocks"]
+        else:
+            continue
+        for index, block in enumerate(blocks):
+            facts[f"p{page['page']}:{method}:{index}"] = {
+                "text": block.get("text", ""),
+                "score": block.get("score"),
+            }
+    return facts
+
+
 def records_from_prepared(doc: dict) -> dict:
     """Rebuild the evidence index when evidence.json is not supplied.
 
@@ -465,6 +488,17 @@ HTML = """<!doctype html>
 <div class="app">
   <main class="pages" id="pages"></main>
   <aside class="panel">
+    <div class="search-wrap" id="search-wrap">
+      <input id="search" type="search" placeholder="поиск: текст блока или карточка" autocomplete="off">
+      <div id="search-results" class="search-results" hidden></div>
+    </div>
+    <div class="coverage" id="coverage" hidden>
+      <span id="coverage-text"></span>
+      <span class="cov-btns">
+        <button id="cov-prev" title="предыдущий неразобранный">‹</button>
+        <button id="cov-next" title="следующий неразобранный">›</button>
+      </span>
+    </div>
     <div class="chips" id="chips"></div>
     <div class="groups" id="groups"></div>
   </aside>
@@ -647,6 +681,13 @@ def main(argv=None) -> int:
     doc = load_json(args.prepared)
     evidence = load_json(args.evidence)
     records = (evidence or {}).get("records") or records_from_prepared(doc)
+    prepared = prepared_block_facts(doc)
+    for ref, record in records.items():
+        facts = prepared.get(ref) or {}
+        if not record.get("text") and facts.get("text"):
+            record["text"] = facts["text"]
+        if record.get("score") is None and facts.get("score") is not None:
+            record["score"] = facts["score"]
     routes = load_json(args.routes)
     facts = load_json(args.facts)
     project = load_json(args.project)

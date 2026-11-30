@@ -90,7 +90,9 @@ html, body {
 
 .page .phead {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 3px 12px;
   font-size: 11px;
   color: var(--muted);
   padding: 0 2px 6px;
@@ -131,6 +133,7 @@ html, body {
   pointer-events: none;
 }
 .pages.show-blocks .box.block { display: block; }
+.pages .box.block.on { display: block; opacity: 1; }
 
 /* Ordinal view: every extracted block, numbered in stored order, with an arrow
    to the next one. Reading it is how the geometric sort becomes visible. */
@@ -166,6 +169,91 @@ html, body {
 .order-num:hover { background: #fff; box-shadow: 0 0 0 2px rgba(9, 105, 218, .45); }
 
 .pages.focusing .box:not(.on) { opacity: .12; }
+
+.phead .gap { color: #b4232f; }
+
+/* Per-page block inspector: every stored block, independent of claim status. */
+.block-list {
+  margin: 10px 2px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.block-list > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  align-items: baseline;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 11.5px;
+  list-style: none;
+}
+.block-list > summary::-webkit-details-marker { display: none; }
+.block-list > summary::before {
+  content: "▸";
+  color: var(--muted);
+  font-size: 10px;
+}
+.block-list[open] > summary::before { content: "▾"; }
+.block-list > summary .t { color: var(--ink); font-weight: 600; }
+.block-list > summary .muted { margin-left: auto; }
+.bl-filters { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 6px; }
+.bl-filter {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.bl-filter.on { border-color: var(--accent); color: var(--accent); background: #eef4fd; }
+.bl-rows {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid #eaeef2;
+  border-radius: 6px;
+}
+.bl-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-bottom: 1px solid #f0f2f4;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  align-items: flex-start;
+}
+.bl-row:last-child { border-bottom: 0; }
+.bl-row:hover { background: #eef4fd; }
+.bl-num {
+  flex: none;
+  min-width: 24px;
+  height: 16px;
+  padding: 0 3px;
+  border: 1px solid #b4232f;
+  border-radius: 8px;
+  color: #a11b27;
+  background: #fff;
+  font: 600 9.5px/14px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+}
+.bl-num.ocr { border-color: #0b5cad; color: #0b5cad; }
+.bl-body { flex: 1; min-width: 0; }
+.bl-text { display: block; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.bl-meta {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.block-list[data-filter="used"] .bl-row[data-used="0"],
+.block-list[data-filter="free"] .bl-row[data-used="1"] { display: none; }
 
 /* Raw block text, opened from an order number. Fixed so it stays next to the
    number while the page is scrolled horizontally at high zoom. */
@@ -256,6 +344,94 @@ html, body {
   border-radius: 8px;
   padding: 10px;
 }
+
+.search-wrap { margin-bottom: 8px; }
+.search-wrap input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 9px;
+  background: #fff;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.search-wrap input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(9, 105, 218, .15);
+}
+.search-results {
+  margin-top: 6px;
+  max-height: 46vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+.search-results[hidden] { display: none; }
+.sr-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 9px;
+  background: #f6f8fa;
+  border-bottom: 1px solid #eaeef2;
+  color: var(--muted);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.sr {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-bottom: 1px solid #eef1f4;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sr:hover { background: #eef4fd; }
+.sr-meta {
+  display: block;
+  color: var(--muted);
+  font: 10.5px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.sr-text { display: block; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.sr-empty { padding: 9px; color: var(--muted); font-size: 12px; }
+
+.coverage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 5px 9px;
+  background: #fff4f4;
+  border: 1px solid #f0c2c7;
+  border-radius: 6px;
+  color: #a11b27;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.coverage[hidden] { display: none; }
+.coverage .cov-btns { display: flex; gap: 4px; margin-left: auto; }
+.coverage button {
+  width: 24px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid #e0aeb5;
+  border-radius: 5px;
+  background: #fff;
+  color: #a11b27;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.coverage button:hover { border-color: #a11b27; background: #fff; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 
