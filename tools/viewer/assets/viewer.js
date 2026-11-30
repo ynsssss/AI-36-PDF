@@ -8,7 +8,7 @@
   var groupsEl = document.getElementById("groups");
   var chipsEl = document.getElementById("chips");
 
-  var ORDER = ["route", "note", "unseen", "installation", "fact", "material", "apparatus", "write"];
+  var ORDER = ["write", "route", "note", "unseen", "installation", "fact", "material", "apparatus"];
   var LABEL = {};
   var COLOR = {};
   Object.keys(data.kinds).forEach(function (k) {
@@ -97,6 +97,16 @@
   /* ------------------------------------------------------------- panel */
 
   function renderPanel() {
+    if (data.workbook && data.workbook.writes) {
+      var banner = el("div", "book-banner");
+      banner.appendChild(el("b", null, "В Excel: "));
+      banner.appendChild(document.createTextNode(data.workbook.writes + " записей"));
+      if (data.workbook.sheets && data.workbook.sheets.length) {
+        banner.appendChild(document.createTextNode(" · " + data.workbook.sheets.join(", ")));
+      }
+      chipsEl.parentNode.insertBefore(banner, chipsEl);
+    }
+
     var present = ORDER.filter(function (k) { return data.counts[k]; });
 
     present.forEach(function (kind) {
@@ -309,6 +319,13 @@
     blocksBtn.classList.toggle("on", on);
     blocksBtn.textContent = on ? "скрыть блоки" : "все блоки";
   });
+
+  var bookLink = document.getElementById("workbook");
+  if (bookLink && data.workbook && data.workbook.file) {
+    bookLink.hidden = false;
+    bookLink.href = data.workbook.file;
+    bookLink.title = "открыть project.xlsx";
+  }
   window.addEventListener("resize", applyZoom);
 
   /* --------------------------------------------------------------- boot */

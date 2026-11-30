@@ -74,6 +74,7 @@ python tools/viewer/build.py \
 | `--routes` | `routes.json` from route discovery |
 | `--facts` | facts/materials/apparatus bundle |
 | `--project` | `project.project.json` — gives workbook writes their provenance |
+| `--workbook` | `project.xlsx` — copied next to the viewer and linked from the header |
 | `--out` | output directory, recreated on every build |
 | `--dpi` | page render DPI for viewing (default 110) |
 | `--no-proof` | skip `proof.pdf` |
@@ -85,8 +86,14 @@ index.html        static viewer, opens from file://
 viewer.css/js     assets
 viewer.json       the data the viewer renders
 pages/pNNNN.jpg   page images
+workbook.xlsx     the published workbook (when --workbook is given)
 proof.pdf         annotated PDF: same boxes + legend page
 ```
+
+The primary bundle also publishes `project.xlsx` first, and the viewer opens
+with **«Что попадёт в Excel»** at the top: one card per written cell
+(`sheet!cell = value`), its field, row and header path, plus a link to the
+actual workbook.
 
 ## Colour legend
 

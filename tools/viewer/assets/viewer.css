@@ -47,6 +47,17 @@ html, body {
   cursor: pointer;
 }
 .top button:hover { border-color: var(--accent); color: var(--accent); }
+.top .link-button {
+  border: 1px solid #b6c8e0;
+  background: #f0f6ff;
+  color: #0b5cad;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.top .link-button:hover { border-color: var(--accent); background: #e1edff; }
 .top button.on { border-color: var(--accent); color: var(--accent); background: #eef4fd; }
 
 .app {
@@ -143,6 +154,18 @@ html, body {
 }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+
+.book-banner {
+  margin-bottom: 9px;
+  padding: 7px 9px;
+  background: #eef4fd;
+  border: 1px solid #c7d8ef;
+  border-radius: 6px;
+  color: #0b4f94;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.book-banner b { color: #083d73; }
 
 .chip {
   display: inline-flex;

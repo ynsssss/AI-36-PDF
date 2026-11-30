@@ -64,8 +64,8 @@ KINDS = {
                   "Строки таблицы аппаратов: наименование, количество, единица."),
     "unseen": ("Не разобрано", "#cf222e",
                "Текст с триггерным словом, который не использовал ни один артефакт."),
-    "write": ("Ячейки книги", "#6e7781",
-              "Фактические записи в книгу Excel с адресом листа и ячейки."),
+    "write": ("Что попадёт в Excel", "#6e7781",
+              "Фактические записи в книгу: лист!ячейка = значение, с источником."),
 }
 PRIORITY = ["route", "note", "installation", "fact", "material", "apparatus", "write", "unseen"]
 
@@ -448,6 +448,7 @@ HTML = """<!doctype html>
   </div>
   <div class="tools">
     <span class="hint">кнопка «в PDF» — показать источник на странице</span>
+    <a id="workbook" class="link-button" href="workbook.xlsx" download hidden>книга Excel</a>
     <button id="toggle-blocks" title="показать все извлечённые блоки, включая неиспользованные">все блоки</button>
     <button id="zoom-out" title="мельче">A−</button>
     <button id="zoom-in" title="крупнее">A+</button>
@@ -491,6 +492,7 @@ def main(argv=None) -> int:
     parser.add_argument("--routes", type=Path)
     parser.add_argument("--facts", type=Path)
     parser.add_argument("--project", type=Path)
+    parser.add_argument("--workbook", type=Path, help="project.xlsx to publish next to the viewer")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--dpi", type=int, default=110)
     parser.add_argument("--title", default="")
@@ -532,6 +534,12 @@ def main(argv=None) -> int:
                 f"sha256 {doc['document'].get('sha256', '')[:12]} · "
                 f"{len(records)} блоков · {len(boxes)} рамок")
 
+    workbook = None
+    if args.workbook and args.workbook.exists():
+        shutil.copy2(args.workbook, args.out / "workbook.xlsx")
+        workbook = "workbook.xlsx"
+
+    writes = (project or {}).get("writes", [])
     data = {
         "title": title,
         "document": doc["document"],
@@ -541,6 +549,11 @@ def main(argv=None) -> int:
         "kinds": {k: {"label": v[0], "color": v[1], "desc": v[2]} for k, v in KINDS.items()},
         "pages": pages,
         "items": items,
+        "workbook": {
+            "file": workbook,
+            "writes": len(writes),
+            "sheets": sorted({w.get("sheet") for w in writes if w.get("sheet")}),
+        },
     }
     write_html(args.out, title, doc_line, data)
     (args.out / "viewer.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
