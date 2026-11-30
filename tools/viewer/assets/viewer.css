@@ -385,6 +385,22 @@ body.lens-conf .box.block.conf-mid { border-color: #d4a72c; }
 .block-list[data-filter="used"] .bl-row[data-used="0"],
 .block-list[data-filter="free"] .bl-row[data-used="1"] { display: none; }
 
+/* A row that has a card in the panel gets a small cue: clicking it also opens
+   that card, not just the highlight on the page. */
+.bl-row.has-card::after {
+  content: "card";
+  flex: none;
+  align-self: center;
+  padding: 0 4px;
+  border: 1px solid #b6d3f5;
+  border-radius: 3px;
+  background: #eef4fd;
+  color: var(--accent);
+  font-size: 9.5px;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
 /* Raw block text, opened from an order number. Fixed so it stays next to the
    number while the page is scrolled horizontally at high zoom. */
 .block-pop {
@@ -644,6 +660,12 @@ body.lens-conf .box.block.conf-mid { border-color: #d4a72c; }
 
 .item { border: 1px solid transparent; border-radius: 6px; padding: 1px 2px; }
 .item[open] { border-color: var(--line); background: #fbfcfd; margin: 3px 0; }
+.item.flash { animation: cardflash 1.7s ease; }
+@keyframes cardflash {
+  0% { box-shadow: 0 0 0 2px rgba(9, 105, 218, .55); }
+  70% { box-shadow: 0 0 0 2px rgba(9, 105, 218, .22); }
+  100% { box-shadow: 0 0 0 2px rgba(9, 105, 218, 0); }
+}
 .item > summary {
   cursor: pointer;
   list-style: none;

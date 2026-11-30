@@ -237,7 +237,10 @@
         : (audit ? " · не учтено" : " · без ключевого слова");
       body.appendChild(el("span", "bl-meta", meta));
       row.appendChild(body);
-      row.addEventListener("click", function () { focusBlock(box.ref, true); });
+      row.addEventListener("click", function () {
+        focusBlock(box.ref, true);
+        openCardFor(box.ref, true);
+      });
       rows.appendChild(row);
     });
     details.appendChild(rows);
@@ -840,17 +843,43 @@
     window.setTimeout(clearFocus, 3200);
   }
 
-  function jumpToItem(ref) {
+  /* Open the first card that cites this block and bring it into view in the
+     panel. The page pane has its own scroll, so this never moves the PDF. */
+  function openCardFor(ref, flash) {
     var ids = refItems.get(ref) || [];
-    if (!ids.length) return;
+    if (!ids.length) return false;
     var entry = itemById.get(ids[0]);
-    if (!entry) return;
+    if (!entry) return false;
     var card = document.getElementById("item-" + entry.id);
-    if (!card) return;
-    card.open = true;
+    if (!card) return false;
     var group = card.closest("details.group");
     if (group) group.open = true;
+    card.open = true;
     card.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (flash) {
+      card.classList.remove("flash");
+      void card.offsetWidth;
+      card.classList.add("flash");
+      window.setTimeout(function () { card.classList.remove("flash"); }, 1800);
+    }
+    return true;
+  }
+
+  /* The block list is rendered before the panel, so mark rows that have a card
+     once refItems is complete. */
+  function markRowsWithCards() {
+    Array.prototype.forEach.call(
+      document.querySelectorAll(".bl-row[data-ref]"),
+      function (row) {
+        var has = refItems.has(row.dataset.ref);
+        row.classList.toggle("has-card", has);
+        row.title = row.dataset.ref + (has ? " · open card" : " · no card");
+      }
+    );
+  }
+
+  function jumpToItem(ref) {
+    if (!openCardFor(ref)) return;
     clearFocus();
     (boxesByRef.get(ref) || []).forEach(function (node) {
       node.classList.add("on");
@@ -1240,6 +1269,7 @@
 
   renderPages();
   renderPanel();
+  markRowsWithCards();
   wireOrderNumbers();
   initCoverage();
   initPanBar();

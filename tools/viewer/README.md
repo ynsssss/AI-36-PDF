@@ -245,8 +245,10 @@ order. Each row shows the number, raw text, channel, OCR confidence and status.
 **не учтено** means a block with a trigger word (`строительств`/`монтаж`/
 `установк`) that no card cites; **без ключевого слова** is any block without a
 trigger word. Filters: **all**, **used**, **unused**. Click
-a row to highlight that block on the page. This is the usable view for dense OCR
-pages where the number overlay is unreadable.
+a row to highlight that block on the page and open its card in the right panel;
+rows with a card are marked `card`. Unclaimed rows highlight the block and leave
+the panel alone. This is the usable view for dense OCR pages where the number
+overlay is unreadable.
 
 The page header counts consumed and unaccounted trigger blocks:
 `стр. 28 · 218 блоков … 42 использовано · 4 не учтено`. Those **не учтено**
