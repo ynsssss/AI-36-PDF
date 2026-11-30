@@ -337,6 +337,13 @@
     fullLink.href = data.workbook.full;
     fullLink.title = "скачать книгу с листами аудита";
   }
+
+  var previewLink = document.getElementById("workbook-preview");
+  if (previewLink && data.workbook && data.workbook.preview) {
+    previewLink.hidden = false;
+    previewLink.href = data.workbook.preview;
+    previewLink.title = "прямое чтение workbook.xlsx без Excel";
+  }
   window.addEventListener("resize", applyZoom);
 
   /* --------------------------------------------------------------- boot */

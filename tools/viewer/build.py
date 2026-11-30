@@ -450,6 +450,7 @@ HTML = """<!doctype html>
     <span class="hint">кнопка «в PDF» — показать источник на странице</span>
     <a id="workbook" class="link-button" href="workbook.xlsx" download hidden>книга Excel</a>
     <a id="workbook-full" class="link-button" href="workbook-full.xlsx" download hidden>с аудитом</a>
+    <a id="workbook-preview" class="link-button" href="workbook-preview.html" hidden>проверить данные</a>
     <button id="toggle-blocks" title="показать все извлечённые блоки, включая неиспользованные">все блоки</button>
     <button id="zoom-out" title="мельче">A−</button>
     <button id="zoom-in" title="крупнее">A+</button>
@@ -478,6 +479,49 @@ def write_html(out: Path, title: str, doc_line: str, data: dict):
     (out / "index.html").write_text(html, encoding="utf-8")
 
 
+def write_workbook_preview(book_path: Path, out: Path) -> int:
+    """Write a plain HTML read-back of every non-empty cell in the workbook."""
+    import openpyxl
+
+    book = openpyxl.load_workbook(book_path, data_only=True)
+    sections, total = [], 0
+    for ws in book.worksheets:
+        rows = []
+        for row in ws.iter_rows():
+            cells = [(c.coordinate, c.value) for c in row if c.value not in (None, "")]
+            if cells:
+                rows.append(cells)
+                total += len(cells)
+        body = "".join(
+            "<tr>" + "".join(
+                f"<td class=addr>{_escape(addr)}</td><td>{_escape(str(value))}</td>"
+                for addr, value in cells) + "</tr>"
+            for cells in rows)
+        sections.append(
+            f"<section><h2>{_escape(ws.title)}</h2>"
+            f"<p class=meta>{len(rows)} строк с данными</p>"
+            f"<table><thead><tr><th>Ячейка</th><th>Значение</th></tr></thead>"
+            f"<tbody>{body}</tbody></table></section>")
+    html = f"""<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Проверка {book_path.name}</title>
+<style>
+body{{font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:24px;color:#1f2328;background:#f6f7f9}}
+h1{{font-size:18px;margin:0 0 4px}} h2{{font-size:14px;margin:0 0 2px}}
+p.meta{{color:#656d76;font-size:12px;margin:0 0 12px}}
+section{{background:#fff;border:1px solid #d8dee4;border-radius:8px;padding:12px;margin:0 0 14px}}
+table{{border-collapse:collapse;width:100%}} th,td{{border-bottom:1px solid #eaeef2;padding:4px 8px;text-align:left;vertical-align:top}}
+th{{font-size:11px;color:#656d76;text-transform:uppercase;letter-spacing:.04em}}
+td.addr{{font-family:ui-monospace,monospace;font-size:12px;color:#0969da;white-space:nowrap;width:90px}}
+</style></head><body>
+<h1>{_escape(book_path.name)}</h1>
+<p class="meta">{total} непустых ячеек. Это прямое чтение файла, без Excel.</p>
+{''.join(sections)}
+</body></html>"""
+    (out / "workbook-preview.html").write_text(html, encoding="utf-8")
+    return total
+
+
 def _escape(text: str) -> str:
     return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
@@ -489,10 +533,15 @@ def publish_workbook(source: Path, template: Path | None, out: Path):
     Those are useful, but the downloaded file should match the customer
     template unless the reader explicitly asks for the audit edition.
     """
+    import hashlib
+    from copy import copy
+    from datetime import datetime
+
     full_name = None
     dropped = []
     if template and template.exists():
         import openpyxl
+        from openpyxl.styles import Color
 
         blank = openpyxl.load_workbook(template, read_only=True)
         keep = set(blank.sheetnames)
@@ -502,6 +551,18 @@ def publish_workbook(source: Path, template: Path | None, out: Path):
         if dropped:
             for name in dropped:
                 book.remove(book[name])
+            # A transparent/zero-alpha font makes filled cells look empty in
+            # some viewers. Force opaque black on every written cell.
+            for ws in book.worksheets:
+                for row in ws.iter_rows():
+                    for cell in row:
+                        if cell.value in (None, ""):
+                            continue
+                        colour = cell.font.color if cell.font else None
+                        if colour is not None and str(colour.rgb).upper() in ("00000000", "00FFFFFF"):
+                            font = copy(cell.font)
+                            font.color = Color(rgb="FF000000")
+                            cell.font = font
             # Excel opens on A1 by default, while the filled cells sit far to the
             # right (N/O/AA/AC). Jump to the first written cell so the result is
             # visible immediately instead of looking like an empty form.
@@ -526,7 +587,22 @@ def publish_workbook(source: Path, template: Path | None, out: Path):
             shutil.copy2(source, out / "workbook.xlsx")
     else:
         shutil.copy2(source, out / "workbook.xlsx")
-    return "workbook.xlsx", full_name, dropped
+
+    # Unique download name per build: a cached workbook.xlsx from an earlier
+    # build is otherwise easy to mistake for the current one.
+    data = (out / "workbook.xlsx").read_bytes()
+    digest = hashlib.sha256(data).hexdigest()[:10]
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    unique = f"workbook-{stamp}-{digest}.xlsx"
+    shutil.copy2(out / "workbook.xlsx", out / unique)
+
+    full_unique = None
+    if full_name:
+        full_data = (out / full_name).read_bytes()
+        full_digest = hashlib.sha256(full_data).hexdigest()[:10]
+        full_unique = f"workbook-full-{stamp}-{full_digest}.xlsx"
+        shutil.copy2(out / full_name, out / full_unique)
+    return unique, full_unique, dropped
 
 
 # ------------------------------------------------------------------------- main
@@ -587,9 +663,12 @@ def main(argv=None) -> int:
     workbook = None
     workbook_full = None
     workbook_extra = []
+    workbook_preview = None
     if args.workbook and args.workbook.exists():
         workbook, workbook_full, workbook_extra = publish_workbook(
             args.workbook, args.template, args.out)
+        write_workbook_preview(args.out / "workbook.xlsx", args.out)
+        workbook_preview = "workbook-preview.html"
 
     writes = (project or {}).get("writes", [])
     data = {
@@ -604,6 +683,7 @@ def main(argv=None) -> int:
         "workbook": {
             "file": workbook,
             "full": workbook_full,
+            "preview": workbook_preview,
             "extraSheets": workbook_extra,
             "writes": len(writes),
             "sheets": sorted({w.get("sheet") for w in writes if w.get("sheet")}),

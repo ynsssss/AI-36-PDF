@@ -99,6 +99,10 @@ structurally identical in both (same rows, columns and merges). The
 template-only file opens at the first filled cell, because the data starts in
 columns `I`/`N`/`O`/`AA`/`AC`, not at `A1`.
 
+**«проверить данные»** opens `workbook-preview.html`, a direct read-back of the
+saved `.xlsx`: every non-empty cell with its address, no Excel involved. Use it
+to distinguish an empty file from an app that is showing the wrong view.
+
 The primary bundle also publishes `project.xlsx` first, and the viewer opens
 with **«Что попадёт в Excel»** at the top: one card per written cell
 (`sheet!cell = value`), its field, row and header path, plus a link to the
