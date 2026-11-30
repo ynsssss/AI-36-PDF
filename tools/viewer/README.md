@@ -63,6 +63,18 @@ proof.pdf         annotated PDF: same boxes + legend page
 | grey | `write` | a cell actually written to the workbook |
 | red | `unseen` | trigger word present, **never consumed** by the pipeline |
 
+## «все блоки»
+
+A box only exists where an artifact claimed a block. Everything else was still
+read, so hiding it would make "unused" and "unread" look identical. The
+**все блоки** button draws the remaining blocks as faint grey outlines:
+
+```text
+coloured outline   claimed by a route / note / fact / ledger / unseen trigger
+faint grey         extracted, correct, unused by anything
+no outline at all  genuinely not read: drawings, seals, vector line work
+```
+
 `unseen` is the coverage audit: every block containing
 `строительств|монтаж|установк` that no route, note, fact or ledger claimed.
 It should trend to zero; today it does not.

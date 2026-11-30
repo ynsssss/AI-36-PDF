@@ -248,6 +248,31 @@ def build_unseen(records, accounted):
 # ------------------------------------------------------------------------ boxes
 
 
+def _percent(rec, info, dpi):
+    """Map one evidence box into percentages of its rendered page image."""
+    w_pt, h_pt = info["size_pt"]
+    ocr_dpi = (info.get("render") or {}).get("dpi") or 150
+    scale = dpi / (ocr_dpi if rec.get("method") == "ocr" else 72.0)
+    x0, y0, x1, y1 = rec["box"]
+    width_px, height_px = w_pt * dpi / 72.0, h_pt * dpi / 72.0
+    left, top, right, bottom = x0 * scale, y0 * scale, x1 * scale, y1 * scale
+    if not (-2 <= left <= width_px + 2 and -2 <= top <= height_px + 2
+            and right > left and bottom > top):
+        return None
+    return {
+        "x": round(left / width_px * 100, 3),
+        "y": round(top / height_px * 100, 3),
+        "w": round((right - left) / width_px * 100, 3),
+        "h": round((bottom - top) / height_px * 100, 3),
+        "pt": [round(v, 2) for v in (
+            x0 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
+            y0 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
+            x1 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
+            y1 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
+        )],
+    }
+
+
 def build_boxes(items, records, pages, dpi):
     """Map every referenced block into percentage coordinates of its page image."""
     page_info = {p["page"]: p for p in pages}
@@ -264,36 +289,37 @@ def build_boxes(items, records, pages, dpi):
             info = page_info.get(rec.get("page"))
             if not info:
                 continue
-            w_pt, h_pt = info["size_pt"]
-            ocr_dpi = (info.get("render") or {}).get("dpi") or 150
-            scale = dpi / (ocr_dpi if rec.get("method") == "ocr" else 72.0)
-            x0, y0, x1, y1 = rec["box"]
-            width_px, height_px = w_pt * dpi / 72.0, h_pt * dpi / 72.0
-            left, top = x0 * scale, y0 * scale
-            right, bottom = x1 * scale, y1 * scale
-            if not (-2 <= left <= width_px + 2 and -2 <= top <= height_px + 2 and right > left and bottom > top):
-                warnings.append(f"{ref}: box outside page ({left:.0f},{top:.0f},{right:.0f},{bottom:.0f})")
+            geometry = _percent(rec, info, dpi)
+            if geometry is None:
+                warnings.append(f"{ref}: box outside page")
                 continue
-            box_by_ref[ref] = {
-                "ref": ref,
-                "page": rec.get("page"),
-                "kind": entry["kind"],
-                "kinds": [entry["kind"]],
-                "x": round(left / width_px * 100, 3),
-                "y": round(top / height_px * 100, 3),
-                "w": round((right - left) / width_px * 100, 3),
-                "h": round((bottom - top) / height_px * 100, 3),
-                "pt": [round(v, 2) for v in (
-                    x0 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
-                    y0 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
-                    x1 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
-                    y1 * (72.0 / ocr_dpi if rec.get("method") == "ocr" else 1.0),
-                )],
-            }
+            box_by_ref[ref] = {"ref": ref, "page": rec.get("page"),
+                               "kind": entry["kind"], "kinds": [entry["kind"]], **geometry}
     # One box per ref, coloured by the most structural claim on that ref.
     for box in box_by_ref.values():
         box["kind"] = next((k for k in PRIORITY if k in box["kinds"]), box["kinds"][0])
     return box_by_ref, warnings
+
+
+def build_plain_blocks(records, box_by_ref, pages, dpi):
+    """Every extracted block that no artifact claimed, as a faint outline.
+
+    This is what separates "read but unused" from "not read at all": without it
+    both look like blank paper.
+    """
+    page_info = {p["page"]: p for p in pages}
+    out = {}
+    for ref, rec in records.items():
+        if ref in box_by_ref or not rec.get("box"):
+            continue
+        info = page_info.get(rec.get("page"))
+        if not info:
+            continue
+        geometry = _percent(rec, info, dpi)
+        if geometry is None:
+            continue
+        out.setdefault(rec["page"], []).append({"ref": ref, **geometry})
+    return out
 
 
 # ------------------------------------------------------------------------ pages
@@ -366,6 +392,7 @@ HTML = """<!doctype html>
   </div>
   <div class="tools">
     <span class="hint">клик по карточке — переход к странице</span>
+    <button id="toggle-blocks" title="показать все извлечённые блоки, включая неиспользованные">все блоки</button>
     <button id="zoom-out" title="мельче">A−</button>
     <button id="zoom-in" title="крупнее">A+</button>
   </div>
@@ -431,8 +458,11 @@ def main(argv=None) -> int:
 
     pages, page_warnings = render_pages(args.pdf, doc, args.out, args.dpi)
     boxes, box_warnings = build_boxes(items, records, pages, args.dpi)
+    plain = build_plain_blocks(records, boxes, pages, args.dpi)
     for page in pages:
         page["boxes"] = [b for b in boxes.values() if b["page"] == page["page"]]
+        page["blocks"] = plain.get(page["page"], [])
+    plain_count = sum(len(p["blocks"]) for p in pages)
 
     counts = {}
     for entry in items:
@@ -451,6 +481,7 @@ def main(argv=None) -> int:
         "document": doc["document"],
         "counts": counts,
         "boxCounts": boxes_per_kind,
+        "plainBlocks": plain_count,
         "kinds": {k: {"label": v[0], "color": v[1]} for k, v in KINDS.items()},
         "pages": pages,
         "items": items,
@@ -470,6 +501,7 @@ def main(argv=None) -> int:
         "pages": len(pages),
         "items": counts,
         "boxes": len(boxes),
+        "plain_blocks": plain_count,
         "unaccounted_triggers": len(unseen),
         "warnings": page_warnings + box_warnings[:12],
         "warning_count": len(page_warnings) + len(box_warnings),

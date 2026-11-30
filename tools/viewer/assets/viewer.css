@@ -47,6 +47,7 @@ html, body {
   cursor: pointer;
 }
 .top button:hover { border-color: var(--accent); color: var(--accent); }
+.top button.on { border-color: var(--accent); color: var(--accent); background: #eef4fd; }
 
 .app {
   display: grid;
@@ -104,6 +105,18 @@ html, body {
   z-index: 6;
   opacity: 1 !important;
 }
+
+/* Every extracted block, including ones no artifact used. Faint on purpose:
+   the page should read as "seen, not necessarily used", not as "gone". */
+.box.block {
+  display: none;
+  border-width: 1px;
+  border-color: #a8b0b8;
+  background: transparent;
+  opacity: .55;
+  pointer-events: none;
+}
+.pages.show-blocks .box.block { display: block; }
 
 .pages.focusing .box:not(.on) { opacity: .12; }
 

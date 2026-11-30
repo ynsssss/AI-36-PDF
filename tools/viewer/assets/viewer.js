@@ -67,6 +67,21 @@
         boxesByRef.get(box.ref).push(node);
       });
       sheet.appendChild(overlay);
+
+      if (page.blocks && page.blocks.length) {
+        var plain = el("div", "ov");
+        page.blocks.forEach(function (block) {
+          var node = el("span", "box block");
+          node.style.left = block.x + "%";
+          node.style.top = block.y + "%";
+          node.style.width = block.w + "%";
+          node.style.height = block.h + "%";
+          node.title = block.ref;
+          plain.appendChild(node);
+        });
+        sheet.appendChild(plain);
+      }
+
       section.appendChild(sheet);
       pagesEl.appendChild(section);
     });
@@ -252,6 +267,13 @@
   document.getElementById("zoom-out").addEventListener("click", function () {
     zoom = Math.max(0.5, Math.round((zoom - 0.15) * 100) / 100);
     applyZoom();
+  });
+
+  var blocksBtn = document.getElementById("toggle-blocks");
+  blocksBtn.addEventListener("click", function () {
+    var on = pagesEl.classList.toggle("show-blocks");
+    blocksBtn.classList.toggle("on", on);
+    blocksBtn.textContent = on ? "скрыть блоки" : "все блоки";
   });
   window.addEventListener("resize", applyZoom);
 
