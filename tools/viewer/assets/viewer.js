@@ -20,8 +20,6 @@
   var coverageText = document.getElementById("coverage-text");
   var pageJump = document.getElementById("page-jump");
   var zoomFit = document.getElementById("zoom-fit");
-  var panLeft = document.getElementById("pan-left");
-  var panRight = document.getElementById("pan-right");
   var confidenceBtn = document.getElementById("toggle-confidence");
   var lensLegend = document.getElementById("lens-legend");
   var paneBar = document.getElementById("panebar");
@@ -901,11 +899,9 @@
       zoomFit.textContent = Math.round(zoom * 100) + "%";
       zoomFit.classList.toggle("off", zoom !== 1);
     }
-    if (panLeft) panLeft.hidden = zoom === 1;
-    if (panRight) panRight.hidden = zoom === 1;
     pagesEl.classList.toggle("zoomed", zoom !== 1);
     pagesEl.title = zoom === 1 ? "" :
-      "drag to move · ← → to pan · 0 to fit width";
+      "drag to move · 0 to fit width";
     updatePanBar();
   }
 
@@ -960,14 +956,6 @@
     });
 
     pagesEl.addEventListener("scroll", updatePanBar, { passive: true });
-  }
-
-  function panPages(direction) {
-    if (!pagesEl.scrollBy) return;
-    pagesEl.scrollBy({
-      left: direction * Math.round(pagesEl.clientWidth * 0.7),
-      behavior: "smooth",
-    });
   }
 
   function initDragPan() {
@@ -1043,8 +1031,6 @@
   if (zoomFit) {
     zoomFit.addEventListener("click", function () { setZoom(1); });
   }
-  if (panLeft) panLeft.addEventListener("click", function () { panPages(-1); });
-  if (panRight) panRight.addEventListener("click", function () { panPages(1); });
 
   document.addEventListener("keydown", function (event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;

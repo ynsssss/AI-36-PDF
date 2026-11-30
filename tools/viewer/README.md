@@ -93,10 +93,9 @@ screen.
 
 Pages and cards are two independent panes: the page strip scrolls in both
 directions on the left, the panel scrolls on the right, and neither hides the
-other. When zoomed in, drag anywhere on the page to move it, use the `←` / `→`
-buttons, or drag the position bar at the top of the page pane. The bar is always
-visible while the page is wider than the pane, so the hidden right side is
-never a mystery.
+other. When zoomed in, drag anywhere on the page to move it, or drag the
+position bar at the top of the page pane. The bar is always visible while the
+page is wider than the pane, so the hidden right side is never a mystery.
 
 Links are shareable. Opening a card writes `#item-route-1` to the address and
 `#p13` jumps to a page on load; refreshing re-opens the linked card.

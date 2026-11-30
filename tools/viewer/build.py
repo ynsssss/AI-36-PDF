@@ -691,8 +691,6 @@ HTML = """<!doctype html>
       <input id="page-jump" type="number" min="1" inputmode="numeric" value="1">
       <span class="jump-total">/ __PAGES__</span>
     </label>
-    <button id="pan-left" class="pan" title="scroll pages left" hidden>←</button>
-    <button id="pan-right" class="pan" title="scroll pages right" hidden>→</button>
     <button id="zoom-out" title="smaller (−)">A−</button>
     <button id="zoom-in" title="larger (+)">A+</button>
     <button id="zoom-fit" class="zoom-fit" title="fit width (0)">100%</button>
