@@ -449,6 +449,7 @@ HTML = """<!doctype html>
   <div class="tools">
     <span class="hint">кнопка «в PDF» — показать источник на странице</span>
     <a id="workbook" class="link-button" href="workbook.xlsx" download hidden>книга Excel</a>
+    <a id="workbook-full" class="link-button" href="workbook-full.xlsx" download hidden>с аудитом</a>
     <button id="toggle-blocks" title="показать все извлечённые блоки, включая неиспользованные">все блоки</button>
     <button id="zoom-out" title="мельче">A−</button>
     <button id="zoom-in" title="крупнее">A+</button>
@@ -481,6 +482,36 @@ def _escape(text: str) -> str:
     return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
+def publish_workbook(source: Path, template: Path | None, out: Path):
+    """Copy the run workbook, plus a template-only edition for download.
+
+    The project run appends audit sheets (Сводка, Материалы, Примечания, …).
+    Those are useful, but the downloaded file should match the customer
+    template unless the reader explicitly asks for the audit edition.
+    """
+    full_name = None
+    dropped = []
+    if template and template.exists():
+        import openpyxl
+
+        blank = openpyxl.load_workbook(template, read_only=True)
+        keep = set(blank.sheetnames)
+        blank.close()
+        book = openpyxl.load_workbook(source)
+        dropped = [name for name in book.sheetnames if name not in keep]
+        if dropped:
+            for name in dropped:
+                book.remove(book[name])
+            book.save(out / "workbook.xlsx")
+            shutil.copy2(source, out / "workbook-full.xlsx")
+            full_name = "workbook-full.xlsx"
+        else:
+            shutil.copy2(source, out / "workbook.xlsx")
+    else:
+        shutil.copy2(source, out / "workbook.xlsx")
+    return "workbook.xlsx", full_name, dropped
+
+
 # ------------------------------------------------------------------------- main
 
 
@@ -493,6 +524,8 @@ def main(argv=None) -> int:
     parser.add_argument("--facts", type=Path)
     parser.add_argument("--project", type=Path)
     parser.add_argument("--workbook", type=Path, help="project.xlsx to publish next to the viewer")
+    parser.add_argument("--template", type=Path,
+                        help="blank template; download keeps only its sheets")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--dpi", type=int, default=110)
     parser.add_argument("--title", default="")
@@ -535,9 +568,11 @@ def main(argv=None) -> int:
                 f"{len(records)} блоков · {len(boxes)} рамок")
 
     workbook = None
+    workbook_full = None
+    workbook_extra = []
     if args.workbook and args.workbook.exists():
-        shutil.copy2(args.workbook, args.out / "workbook.xlsx")
-        workbook = "workbook.xlsx"
+        workbook, workbook_full, workbook_extra = publish_workbook(
+            args.workbook, args.template, args.out)
 
     writes = (project or {}).get("writes", [])
     data = {
@@ -551,6 +586,8 @@ def main(argv=None) -> int:
         "items": items,
         "workbook": {
             "file": workbook,
+            "full": workbook_full,
+            "extraSheets": workbook_extra,
             "writes": len(writes),
             "sheets": sorted({w.get("sheet") for w in writes if w.get("sheet")}),
         },

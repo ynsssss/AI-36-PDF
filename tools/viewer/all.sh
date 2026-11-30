@@ -35,7 +35,8 @@ for name in fresh-ocr no-ocr; do
   extra=()
   if [ "${name}" = "fresh-ocr" ]; then
     extra=(--project output/runs/fresh-ocr/project/project.project.json
-           --workbook output/runs/fresh-ocr/project/project.xlsx)
+           --workbook output/runs/fresh-ocr/project/project.xlsx
+           --template artifacts/templates/canonical_blank.v11.xlsx)
   fi
   "${PYTHON}" tools/viewer/build.py \
     --pdf example/input/source.pdf \

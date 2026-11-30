@@ -75,6 +75,7 @@ python tools/viewer/build.py \
 | `--facts` | facts/materials/apparatus bundle |
 | `--project` | `project.project.json` — gives workbook writes their provenance |
 | `--workbook` | `project.xlsx` — copied next to the viewer and linked from the header |
+| `--template` | blank template; the primary download keeps only its sheets |
 | `--out` | output directory, recreated on every build |
 | `--dpi` | page render DPI for viewing (default 110) |
 | `--no-proof` | skip `proof.pdf` |
@@ -86,9 +87,15 @@ index.html        static viewer, opens from file://
 viewer.css/js     assets
 viewer.json       the data the viewer renders
 pages/pNNNN.jpg   page images
-workbook.xlsx     the published workbook (when --workbook is given)
+workbook.xlsx     download: only the sheets of --template
+workbook-full.xlsx run workbook incl. audit sheets (when they exist)
 proof.pdf         annotated PDF: same boxes + legend page
 ```
+
+The project run appends audit sheets (Сводка, Материалы, Примечания, …). The
+header therefore has two downloads: **«книга Excel»** is the template-only
+edition, **«с аудитом»** is the exact run workbook. The four template sheets are
+structurally identical in both (same rows, columns and merges).
 
 The primary bundle also publishes `project.xlsx` first, and the viewer opens
 with **«Что попадёт в Excel»** at the top: one card per written cell

@@ -104,6 +104,10 @@
       if (data.workbook.sheets && data.workbook.sheets.length) {
         banner.appendChild(document.createTextNode(" · " + data.workbook.sheets.join(", ")));
       }
+      if (data.workbook.extraSheets && data.workbook.extraSheets.length) {
+        banner.appendChild(document.createTextNode(
+          " · +" + data.workbook.extraSheets.length + " листов аудита"));
+      }
       chipsEl.parentNode.insertBefore(banner, chipsEl);
     }
 
@@ -324,7 +328,14 @@
   if (bookLink && data.workbook && data.workbook.file) {
     bookLink.hidden = false;
     bookLink.href = data.workbook.file;
-    bookLink.title = "открыть project.xlsx";
+    bookLink.title = "скачать книгу только с листами шаблона";
+  }
+
+  var fullLink = document.getElementById("workbook-full");
+  if (fullLink && data.workbook && data.workbook.full) {
+    fullLink.hidden = false;
+    fullLink.href = data.workbook.full;
+    fullLink.title = "скачать книгу с листами аудита";
   }
   window.addEventListener("resize", applyZoom);
 
