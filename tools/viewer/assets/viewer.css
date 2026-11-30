@@ -23,6 +23,7 @@ html, body {
   top: 0;
   z-index: 30;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -34,7 +35,7 @@ html, body {
 
 .top h1 { margin: 0; font-size: 15px; font-weight: 650; }
 .top .doc { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.top .tools { display: flex; align-items: center; gap: 8px; }
+.top .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .top .hint { color: var(--muted); font-size: 11.5px; }
 
 .top button {
@@ -197,6 +198,12 @@ html, body {
 .block-list[open] > summary::before { content: "▾"; }
 .block-list > summary .t { color: var(--ink); font-weight: 600; }
 .block-list > summary .muted { margin-left: auto; }
+.bl-legend {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
 .bl-filters { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 6px; }
 .bl-filter {
   border: 1px solid var(--line);

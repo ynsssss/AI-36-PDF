@@ -93,18 +93,19 @@ proof.pdf         annotated PDF: same boxes + legend page
 ```
 
 The project run appends audit sheets (Сводка, Материалы, Примечания, …). The
-header therefore has two downloads: **«книга Excel»** is the template-only
-edition, **«с аудитом»** is the exact run workbook. The four template sheets are
-structurally identical in both (same rows, columns and merges). The
+header therefore has two downloads: **«export xlsx»** is the template-only
+edition, **«export xlsx + audit»** is the exact run workbook. The four template
+sheets are structurally identical in both (same rows, columns and merges). The
 template-only file opens at the first filled cell, because the data starts in
 columns `I`/`N`/`O`/`AA`/`AC`, not at `A1`.
 
-**«проверить данные»** opens `workbook-preview.html`, a direct read-back of the
-saved `.xlsx`: every non-empty cell with its address, no Excel involved. Use it
-to distinguish an empty file from an app that is showing the wrong view.
+**«open table»** opens `workbook-preview.html` in a new tab, a direct read-back
+of the written cells in the saved `.xlsx`: one row per cell with its sheet,
+address, field and value, no Excel involved. Use it to distinguish an empty file
+from an app that is showing the wrong view.
 
 The primary bundle also publishes `project.xlsx` first, and the viewer opens
-with **«Что попадёт в Excel»** at the top: one card per written cell
+with **«Exported to xlsx»** at the top: one card per written cell
 (`sheet!cell = value`), its field, row and header path, plus a link to the
 actual workbook.
 
@@ -158,17 +159,18 @@ Claimed blocks also get an **открыть карточку** button.
 
 ## Block inspector
 
-Below every page: `блоки: 218 · использовано 42 · не разобрано 4 · без дела 172`.
-Expand it for a readable list of all blocks in stored order. Each row shows the
-number, raw text, channel, OCR confidence and status. **не разобрано** means a
-trigger block in the coverage audit; **без дела** is any other unused block.
-Filters: **все**, **использованные**, **неиспользованные**. Click a row to
-highlight that block on the page. This is the usable view for dense OCR pages
-where the number overlay is unreadable.
+Below every page: `блоки: 218 · использовано 42 · не учтено 4 ·
+без ключевого слова 172`. Expand it for a readable list of all blocks in stored
+order. Each row shows the number, raw text, channel, OCR confidence and status.
+**не учтено** means a block with a trigger word (`строительств`/`монтаж`/
+`установк`) that no card cites; **без ключевого слова** is any block without a
+trigger word. Filters: **все**, **использованные**, **неиспользованные**. Click
+a row to highlight that block on the page. This is the usable view for dense OCR
+pages where the number overlay is unreadable.
 
 The page header counts consumed and unaccounted trigger blocks:
-`стр. 28 · 218 блоков … 42 исп. · 4 неразобрано`. Those `неразобрано` counts sum
-to the coverage total (98 today).
+`стр. 28 · 218 блоков … 42 использовано · 4 не учтено`. Those **не учтено**
+counts sum to the coverage total (98 today).
 
 ## Search
 
@@ -179,10 +181,9 @@ highlight it, or a card result to open that card and its first source. Press
 
 ## Coverage stepper
 
-The red banner shows the total **неразобрано** and a cursor. `‹` / `›` walk
+The red banner shows the total **не учтено** and a cursor. `‹` / `›` walk
 through those blocks in page order, opening the card and pulsing its source.
-Use it to audit the 98 trigger blocks that currently have no route, note, fact
-or ledger behind them.
+Use it to audit the 98 blocks with a trigger word but no card behind them.
 
 The order layer also reveals unclaimed blocks, so it is usable without pressing
 **все блоки** first.

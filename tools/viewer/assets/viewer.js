@@ -47,6 +47,12 @@
     return node;
   }
 
+  function plural(n, one, few, many) {
+    if (n % 10 === 1 && n % 100 !== 11) return one;
+    if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return few;
+    return many;
+  }
+
   function refIndex(ref) {
     var match = /:(\d+)$/.exec(ref || "");
     return match ? parseInt(match[1], 10) : null;
@@ -170,9 +176,14 @@
     var summary = el("summary");
     summary.appendChild(el("span", "t", "блоки: " + order.length));
     summary.appendChild(el("span", "muted",
-      "использовано " + used + " · не разобрано " + audit +
-      " · без дела " + (order.length - used - audit)));
+      "использовано " + used + " · не учтено " + audit +
+      " · без ключевого слова " + (order.length - used - audit)));
+    summary.title = "«не учтено» — в блоке есть ключевое слово, но ни одна карточка " +
+      "на него не ссылается. «без ключевого слова» — разбор такой блок не искал.";
     details.appendChild(summary);
+    details.appendChild(el("p", "bl-legend",
+      "«не учтено» — есть слово «строительств/монтаж/установк», но карточки на блок " +
+      "не ссылаются. «без ключевого слова» — таких слов в блоке нет."));
 
     var filters = el("div", "bl-filters");
     [["all", "все"], ["used", "использованные"], ["free", "неиспользованные"]]
@@ -205,7 +216,7 @@
         meta += " " + Math.round(Number(box.score) * 100) + "%";
       }
       meta += claimed ? " · " + (LABEL[box.kind] || box.kind)
-        : (audit ? " · не разобран" : " · не использован");
+        : (audit ? " · не учтено" : " · без ключевого слова");
       body.appendChild(el("span", "bl-meta", meta));
       row.appendChild(body);
       row.addEventListener("click", function () { focusBlock(box.ref, true); });
@@ -302,8 +313,8 @@
       var head = el("div", "phead");
       head.appendChild(el("span", "t", "стр. " + page.page + " · " + total + " блоков"));
       var stats = el("span", "t");
-      stats.appendChild(document.createTextNode(used + " исп."));
-      if (audit) stats.appendChild(el("b", "gap", " · " + audit + " неразобрано"));
+      stats.appendChild(document.createTextNode(used + " использовано"));
+      if (audit) stats.appendChild(el("b", "gap", " · " + audit + " не учтено"));
       stats.appendChild(document.createTextNode(" · " + page.px[0] + " × " + page.px[1] +
         " px · " + page.size_pt[0] + " × " + page.size_pt[1] + " pt"));
       head.appendChild(stats);
@@ -447,8 +458,11 @@
     summary.appendChild(dot);
     summary.appendChild(el("span", "t", entry.title));
 
-    if (entry.status === "held") summary.appendChild(el("span", "badge held", "удержано"));
-    if (entry.status === "unseen") summary.appendChild(el("span", "badge unseen", "не разобрано"));
+    if (entry.status === "held") {
+      var held = entry.kind === "route" ? "частично" : "не записано";
+      summary.appendChild(el("span", "badge held", held));
+    }
+    if (entry.status === "unseen") summary.appendChild(el("span", "badge unseen", "не учтено"));
 
     var go = el("button", "go", "в PDF");
     var target = entry.refs.find(function (r) { return boxesByRef.has(r); });
@@ -568,8 +582,8 @@
         row.type = "button";
         var meta = "стр. " + block.page + " · №" + (block.index + 1) + " · " +
           (block.method === "ocr" ? "OCR" : "native");
-        meta += block.kind === "unseen" ? " · не разобран"
-          : (block.claimed ? " · " + (LABEL[block.kind] || block.kind) : " · не использован");
+        meta += block.kind === "unseen" ? " · не учтено"
+          : (block.claimed ? " · " + (LABEL[block.kind] || block.kind) : " · без ключевого слова");
         row.appendChild(el("span", "sr-meta", meta));
         row.appendChild(el("span", "sr-text", snippet(block.text, tokens)));
         row.addEventListener("click", function () {
@@ -612,8 +626,11 @@
   }
 
   function updateCoverage() {
-    coverageText.textContent = "неразобрано " + unseenItems.length +
+    coverageText.textContent = "не учтено: " + unseenItems.length + " " +
+      plural(unseenItems.length, "блок", "блока", "блоков") + " без карточки" +
       (unseenCursor >= 0 ? " · " + (unseenCursor + 1) + " / " + unseenItems.length : "");
+    coverageText.title = "Есть слово «строительств/монтаж/установк», но ни одна карточка " +
+      "не ссылается на этот блок.";
   }
 
   function stepUnseen(delta) {

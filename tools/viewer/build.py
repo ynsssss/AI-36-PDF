@@ -52,8 +52,8 @@ TRIGGERS = re.compile(r"строительств|монтаж|установк",
 KINDS = {
     "route": ("Маршруты", "#1a7f37",
               "Целые утверждения о строительстве линии: что строят, откуда и куда."),
-    "note": ("Замечания (отказ)", "#b26a00",
-             "Значения, которые pipeline прочитал, но отказался записывать."),
+    "note": ("Замечания (причины отказа)", "#b26a00",
+             "Значения, которые программа прочитала, но не записала: проверка не прошла."),
     "installation": ("Установки", "#6f42c1",
                      "Упоминания устанавливаемого объекта: СТП, щит, аппарат."),
     "fact": ("Факты", "#0969da",
@@ -62,10 +62,11 @@ KINDS = {
                  "Позиции спецификации материалов; к опорам пока не распределены."),
     "apparatus": ("Ведомость аппаратов", "#7c2d12",
                   "Строки таблицы аппаратов: наименование, количество, единица."),
-    "unseen": ("Не разобрано", "#cf222e",
-               "Текст с триггерным словом, который не использовал ни один артефакт."),
-    "write": ("Что попадёт в Excel", "#6e7781",
-              "Фактические записи в книгу: лист!ячейка = значение, с источником."),
+    "unseen": ("Не учтено", "#cf222e",
+               "В блоке есть слово «строительств/монтаж/установк», но ни одна карточка "
+               "не ссылается на него."),
+    "write": ("Exported to xlsx", "#6e7781",
+              "Ячейки, которые реально записаны в xlsx: лист!ячейка = значение."),
 }
 PRIORITY = ["route", "note", "installation", "fact", "material", "apparatus", "write", "unseen"]
 
@@ -180,7 +181,7 @@ def build_items(routes, facts, project):
                     ("начало", r.get("start")),
                     ("конец", r.get("end")),
                     ("область", r.get("scope")),
-                    ("удержано", ", ".join(held) or "—"),
+                    ("не заполнено", ", ".join(held) or "—"),
                     ("пересечение", ", ".join(r.get("possible_overlap_ids") or []) or "—"),
                 ],
                 r.get("name", ""),
@@ -229,7 +230,7 @@ def build_items(routes, facts, project):
             if f.get("condition"):
                 why += f"; условие: {_oneline(f.get('condition'), 140)}"
             why += (f"; не записано: {reason}." if reason
-                    else "; проверки не удержали значение.")
+                    else "; значение прошло проверки.")
             add(item(
                 "fact", f"fact-{n}", f"{f.get('field')} = {value} {unit}".strip(),
                 f.get("owner") or "",
@@ -237,7 +238,7 @@ def build_items(routes, facts, project):
                 [
                     ("роль", f.get("role")),
                     ("лист", f.get("sheet") or "—"),
-                    ("состояние", "удержано" if reason else "принято"),
+                    ("состояние", "не записано" if reason else "записано"),
                     ("причина", reason or "—"),
                     ("условие", f.get("condition") or "—"),
                 ],
@@ -476,9 +477,13 @@ HTML = """<!doctype html>
   </div>
   <div class="tools">
     <span class="hint">кнопка «в PDF» — показать источник на странице</span>
-    <a id="workbook" class="link-button" href="workbook.xlsx" download hidden>книга Excel</a>
-    <a id="workbook-full" class="link-button" href="workbook-full.xlsx" download hidden>с аудитом</a>
-    <a id="workbook-preview" class="link-button" href="workbook-preview.html" hidden>проверить данные</a>
+    <a id="workbook" class="link-button" href="workbook.xlsx" download hidden
+       title="скачать только листы шаблона">export xlsx</a>
+    <a id="workbook-full" class="link-button" href="workbook-full.xlsx" download hidden
+       title="скачать рабочую книгу вместе с листами аудита">export xlsx + audit</a>
+    <a id="workbook-preview" class="link-button" href="workbook-preview.html"
+       target="_blank" rel="noopener" hidden
+       title="открыть записанные ячейки в новой вкладке">open table</a>
     <button id="toggle-blocks" title="показать все извлечённые блоки, включая неиспользованные">все блоки</button>
     <button id="toggle-order" title="порядок блоков: номер на каждом блоке и стрелка к следующему">порядок</button>
     <button id="zoom-out" title="мельче">A−</button>
@@ -489,14 +494,14 @@ HTML = """<!doctype html>
   <main class="pages" id="pages"></main>
   <aside class="panel">
     <div class="search-wrap" id="search-wrap">
-      <input id="search" type="search" placeholder="поиск: текст блока или карточка" autocomplete="off">
+      <input id="search" type="search" placeholder="Поиск: текст блока или карточка" autocomplete="off">
       <div id="search-results" class="search-results" hidden></div>
     </div>
     <div class="coverage" id="coverage" hidden>
       <span id="coverage-text"></span>
       <span class="cov-btns">
-        <button id="cov-prev" title="предыдущий неразобранный">‹</button>
-        <button id="cov-next" title="следующий неразобранный">›</button>
+        <button id="cov-prev" title="предыдущий неучтённый блок">‹</button>
+        <button id="cov-next" title="следующий неучтённый блок">›</button>
       </span>
     </div>
     <div class="chips" id="chips"></div>
@@ -528,47 +533,132 @@ def write_html(out: Path, title: str, doc_line: str, data: dict):
     (out / "index.html").write_text(html, encoding="utf-8")
 
 
-def write_workbook_preview(book_path: Path, out: Path) -> int:
-    """Write a plain HTML read-back of every non-empty cell in the workbook."""
+def _plural(n: int, one: str, few: str, many: str) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return few
+    return many
+
+
+def write_workbook_preview(book_path: Path, out: Path, writes=None) -> int:
+    """Write a compact HTML read-back of the cells the pipeline wrote.
+
+    The old preview dumped every non-empty cell of the template into one giant
+    table row, which was unreadable. Here one row is one written cell, grouped
+    by sheet, and the value is read back from the saved workbook.
+    """
     import openpyxl
 
     book = openpyxl.load_workbook(book_path, data_only=True)
-    sections, total = [], 0
-    for ws in book.worksheets:
-        rows = []
-        for row in ws.iter_rows():
-            cells = [(c.coordinate, c.value) for c in row if c.value not in (None, "")]
-            if cells:
-                rows.append(cells)
-                total += len(cells)
-        body = "".join(
-            "<tr>" + "".join(
-                f"<td class=addr>{_escape(addr)}</td><td>{_escape(str(value))}</td>"
-                for addr, value in cells) + "</tr>"
-            for cells in rows)
+    groups = {}
+    missing = 0
+    if writes:
+        for write in writes:
+            sheet = write.get("sheet") or "—"
+            addr = write.get("cell") or "—"
+            actual = None
+            if sheet in book.sheetnames and addr != "—":
+                actual = book[sheet][addr].value
+            value = write.get("value") if actual is None else actual
+            if actual is None:
+                missing += 1
+            groups.setdefault(sheet, []).append((addr, write, value))
+    else:
+        for ws in book.worksheets:
+            for row in ws.iter_rows():
+                for cell in row:
+                    if cell.value in (None, ""):
+                        continue
+                    groups.setdefault(ws.title, []).append((cell.coordinate, {}, cell.value))
+
+    total = sum(len(rows) for rows in groups.values())
+    sections = []
+    for sheet in book.sheetnames:
+        rows = groups.get(sheet)
+        if not rows:
+            continue
+        body = []
+        for addr, write, value in rows:
+            field = write.get("field_key") or "—"
+            row_no = write.get("row")
+            header = write.get("semantic_header_path") or ""
+            human = header or field
+            key_line = field + (f" · строка {row_no}" if row_no is not None else "")
+            shown = "—" if value in (None, "") else str(value)
+            body.append(
+                f"<tr><td class=cell>{_escape(addr)}</td>"
+                f"<td class=field title=\"{_attr(key_line)}\">"
+                f"<span class=what>{_escape(human)}</span>"
+                f"<span class=key>{_escape(key_line)}</span></td>"
+                f"<td class=value>{_escape(shown)}</td></tr>")
         sections.append(
-            f"<section><h2>{_escape(ws.title)}</h2>"
-            f"<p class=meta>{len(rows)} строк с данными</p>"
-            f"<table><thead><tr><th>Ячейка</th><th>Значение</th></tr></thead>"
-            f"<tbody>{body}</tbody></table></section>")
+            f"<section><h2>{_escape(sheet)}"
+            f"<span>{len(rows)} {_plural(len(rows), 'ячейка', 'ячейки', 'ячеек')}</span>"
+            f"</h2><table><colgroup><col class=c-addr><col class=c-field><col></colgroup>"
+            f"<thead><tr><th>Ячейка</th><th>Поле в шаблоне</th><th>Значение</th></tr></thead>"
+            f"<tbody>{''.join(body)}</tbody></table></section>")
+
+    note = ""
+    if writes and missing:
+        note = (f"<p class=warn>{missing} из {total} ячеек не найдены в файле — "
+                f"это расхождение, а не пустой шаблон.</p>")
     html = f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<title>Проверка {book_path.name}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Записанные ячейки · {_escape(book_path.name)}</title>
 <style>
-body{{font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:24px;color:#1f2328;background:#f6f7f9}}
-h1{{font-size:18px;margin:0 0 4px}} h2{{font-size:14px;margin:0 0 2px}}
-p.meta{{color:#656d76;font-size:12px;margin:0 0 12px}}
-section{{background:#fff;border:1px solid #d8dee4;border-radius:8px;padding:12px;margin:0 0 14px}}
-table{{border-collapse:collapse;width:100%}} th,td{{border-bottom:1px solid #eaeef2;padding:4px 8px;text-align:left;vertical-align:top}}
-th{{font-size:11px;color:#656d76;text-transform:uppercase;letter-spacing:.04em}}
-td.addr{{font-family:ui-monospace,monospace;font-size:12px;color:#0969da;white-space:nowrap;width:90px}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:#f6f8fa;color:#1f2328;
+  font:13px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}}
+.wrap{{max-width:1040px;margin:0 auto;padding:20px 18px 44px}}
+header{{margin:0 0 16px}}
+h1{{font-size:18px;margin:0 0 3px}}
+.summary{{color:#656d76;font-size:12px;margin:0}}
+section{{background:#fff;border:1px solid #d8dee4;border-radius:8px;
+  margin:0 0 12px;overflow:hidden}}
+h2{{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+  font-size:13.5px;margin:0;padding:9px 14px;border-bottom:1px solid #eaeef2;
+  background:#fbfcfd}}
+h2 span{{color:#656d76;font-size:11px;font-weight:400}}
+table{{width:100%;border-collapse:collapse;table-layout:fixed}}
+col.c-addr{{width:84px}} col.c-field{{width:230px}}
+th,td{{padding:6px 12px;text-align:left;vertical-align:top;
+  border-bottom:1px solid #eef1f4;overflow-wrap:anywhere}}
+tr:last-child td{{border-bottom:0}}
+th{{font-size:10.5px;color:#656d76;text-transform:uppercase;letter-spacing:.04em;
+  background:#fff;font-weight:600}}
+td.cell{{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#0969da}}
+td.field{{font-size:12px;line-height:1.35}}
+td.field .what{{display:block;color:#1f2328}}
+td.field .key{{display:block;margin-top:1px;color:#656d76;
+  font:10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}}
+td.value{{font-size:13px}}
+.warn{{margin:0 0 12px;padding:7px 11px;border:1px solid #f0c2c7;border-radius:6px;
+  background:#fff4f4;color:#a11b27;font-size:12px}}
+@media (max-width:640px){{
+  .wrap{{padding:14px 10px 32px}} col.c-field{{width:130px}}
+  th,td{{padding:5px 8px}}
+}}
 </style></head><body>
-<h1>{_escape(book_path.name)}</h1>
-<p class="meta">{total} непустых ячеек. Это прямое чтение файла, без Excel.</p>
+<div class="wrap">
+<header>
+  <h1>{_escape(book_path.name)}</h1>
+  <p class="summary">{total} {_plural(total, 'записанная ячейка', 'записанные ячейки', 'записанных ячеек')} ·
+    {len(sections)} {_plural(len(sections), 'лист', 'листа', 'листов')} ·
+    прочитано напрямую из файла, без Excel. Показаны только записанные ячейки,
+    не заголовки шаблона.</p>
+</header>
+{note}
 {''.join(sections)}
+</div>
 </body></html>"""
     (out / "workbook-preview.html").write_text(html, encoding="utf-8")
     return total
+
+
+def _attr(text: str) -> str:
+    return _escape(str(text)).replace('"', "&quot;")
 
 
 def _escape(text: str) -> str:
@@ -720,13 +810,13 @@ def main(argv=None) -> int:
     workbook_full = None
     workbook_extra = []
     workbook_preview = None
+    writes = (project or {}).get("writes", [])
     if args.workbook and args.workbook.exists():
         workbook, workbook_full, workbook_extra = publish_workbook(
             args.workbook, args.template, args.out)
-        write_workbook_preview(args.out / "workbook.xlsx", args.out)
+        write_workbook_preview(args.out / "workbook.xlsx", args.out, writes)
         workbook_preview = "workbook-preview.html"
 
-    writes = (project or {}).get("writes", [])
     data = {
         "title": title,
         "document": doc["document"],
