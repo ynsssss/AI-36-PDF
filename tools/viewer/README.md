@@ -95,7 +95,9 @@ proof.pdf         annotated PDF: same boxes + legend page
 The project run appends audit sheets (Сводка, Материалы, Примечания, …). The
 header therefore has two downloads: **«книга Excel»** is the template-only
 edition, **«с аудитом»** is the exact run workbook. The four template sheets are
-structurally identical in both (same rows, columns and merges).
+structurally identical in both (same rows, columns and merges). The
+template-only file opens at the first filled cell, because the data starts in
+columns `I`/`N`/`O`/`AA`/`AC`, not at `A1`.
 
 The primary bundle also publishes `project.xlsx` first, and the viewer opens
 with **«Что попадёт в Excel»** at the top: one card per written cell

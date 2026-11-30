@@ -502,6 +502,23 @@ def publish_workbook(source: Path, template: Path | None, out: Path):
         if dropped:
             for name in dropped:
                 book.remove(book[name])
+            # Excel opens on A1 by default, while the filled cells sit far to the
+            # right (N/O/AA/AC). Jump to the first written cell so the result is
+            # visible immediately instead of looking like an empty form.
+            first_sheet = None
+            for index, ws in enumerate(book.worksheets):
+                for row in ws.iter_rows(min_row=4):
+                    filled = next((c for c in row if c.value not in (None, "")), None)
+                    if filled:
+                        ws.sheet_view.selection[0].activeCell = filled.coordinate
+                        ws.sheet_view.selection[0].sqref = filled.coordinate
+                        ws.sheet_view.topLeftCell = filled.coordinate
+                        ws.sheet_view.zoomScale = 80
+                        if first_sheet is None:
+                            first_sheet = index
+                        break
+            if first_sheet is not None:
+                book.active = first_sheet
             book.save(out / "workbook.xlsx")
             shutil.copy2(source, out / "workbook-full.xlsx")
             full_name = "workbook-full.xlsx"
