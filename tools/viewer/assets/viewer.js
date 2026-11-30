@@ -19,7 +19,17 @@
   var coverageEl = document.getElementById("coverage");
   var coverageText = document.getElementById("coverage-text");
 
-  var ORDER = ["write", "route", "note", "unseen", "installation", "fact", "material", "apparatus"];
+  var ORDER = ["route", "installation", "fact", "material", "apparatus",
+               "note", "unseen", "write"];
+
+  /* Chips read as one legend: what was found, what was refused, what was
+     written. The same grouping answers "why are there eight kinds?" without a
+     glossary. */
+  var CHIP_SECTIONS = [
+    { title: "Найдено", kinds: ["route", "installation", "fact", "material", "apparatus"] },
+    { title: "Отклонено", kinds: ["note", "unseen"] },
+    { title: "Записано", kinds: ["write"] },
+  ];
   var TRIGGER = /строительств|монтаж|установк/i;
   var LABEL = {};
   var COLOR = {};
@@ -401,28 +411,41 @@
 
     var present = ORDER.filter(function (k) { return data.counts[k]; });
 
-    present.forEach(function (kind) {
-      var chip = el("button", "chip");
-      chip.dataset.kind = kind;
-      var dot = el("span", "dot");
-      dot.style.background = COLOR[kind];
-      chip.appendChild(dot);
-      chip.appendChild(el("span", null, LABEL[kind]));
-      chip.appendChild(el("span", "n", data.counts[kind]));
-      chip.addEventListener("click", function () { toggleKind(kind, chip); });
-      chipsEl.appendChild(chip);
+    var reset = el("button", "chip-reset", "reset");
+    reset.type = "button";
+    reset.title = "show every group again";
+    reset.hidden = true;
+    reset.addEventListener("click", function () {
+      Array.prototype.forEach.call(chipsEl.querySelectorAll(".chip[data-kind]"), function (chip) {
+        setKind(chip.dataset.kind, chip, false);
+      });
     });
 
-    var preset = el("button", "chip", "step 5 only");
-    preset.style.fontStyle = "italic";
-    preset.addEventListener("click", function () {
-      var only = { route: 1, note: 1, installation: 1, unseen: 1 };
-      Array.prototype.forEach.call(chipsEl.querySelectorAll(".chip[data-kind]"), function (chip) {
-        setKind(chip.dataset.kind, chip, !only[chip.dataset.kind]);
+    CHIP_SECTIONS.forEach(function (section, index) {
+      var kinds = section.kinds.filter(function (k) { return data.counts[k]; });
+      if (!kinds.length) return;
+      var box = el("div", "chip-section");
+      var head = el("div", "chip-head");
+      head.appendChild(el("span", "chip-title", section.title));
+      if (index === 0) head.appendChild(reset);
+      box.appendChild(head);
+
+      var grid = el("div", "chip-grid");
+      kinds.forEach(function (kind) {
+        var chip = el("button", "chip");
+        chip.type = "button";
+        chip.dataset.kind = kind;
+        var dot = el("span", "dot");
+        dot.style.background = COLOR[kind];
+        chip.appendChild(dot);
+        chip.appendChild(el("span", "label", LABEL[kind]));
+        chip.appendChild(el("span", "n", data.counts[kind]));
+        chip.addEventListener("click", function () { toggleKind(kind, chip); });
+        grid.appendChild(chip);
       });
-      preset.classList.toggle("off");
+      box.appendChild(grid);
+      chipsEl.appendChild(box);
     });
-    chipsEl.appendChild(preset);
 
     present.forEach(function (kind) {
       var items = data.items.filter(function (i) { return i.kind === kind; });
@@ -712,6 +735,8 @@
     Array.prototype.forEach.call(pagesEl.querySelectorAll(".k-" + kind), function (node) {
       node.classList.toggle("hidden", off);
     });
+    var reset = chipsEl.querySelector(".chip-reset");
+    if (reset) reset.hidden = !chipsEl.querySelector(".chip[data-kind].off");
   }
 
   function clearFocus() {

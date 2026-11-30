@@ -136,22 +136,37 @@ No Excel involved. Use it to distinguish an empty file from an app that is
 showing the wrong view.
 
 The primary bundle also publishes `project.xlsx` first, and the viewer opens
-with **«Записано в xlsx»** at the top: one card per written cell
+with **«Ячейки Excel»** at the top: one card per written cell
 (`sheet!cell = value`), its field, row and header path, plus a link to the
 actual workbook.
 
+## Tags
+
+The filter tags form one legend in three rows, in pipeline order:
+
+| row | tags |
+|---|---|
+| **Найдено** | Маршруты · Установки · Значения · Материалы · Аппараты |
+| **Отклонено** | Примечания · Без карточки |
+| **Записано** | Ячейки Excel |
+
+Clicking a tag hides its group; clicking again restores it. **reset** appears
+once anything is hidden. Labels are short plural nouns, so the legend reads the
+same way at every level: what the pipeline found, what it refused, what it
+wrote.
+
 ## Colour legend
 
-| colour | kind | meaning |
+| colour | tag | meaning |
 |---|---|---|
-| green | `route` | explicit construction statement accepted as a line |
-| amber | `note` | a reading that was refused, with a reason |
-| purple | `installation` | installed object mention (e.g. СТП) |
-| blue | `fact` | fact extracted into the workbook |
-| teal | `material` | specification position |
-| brown | `apparatus` | apparatus ledger row |
-| grey | `write` | a cell actually written to the workbook |
-| red | `unseen` | trigger word present, **never consumed** by the pipeline |
+| green | Маршруты (`route`) | explicit construction statement accepted as a line |
+| purple | Установки (`installation`) | installed object mention (e.g. СТП) |
+| blue | Значения (`fact`) | value extracted from text or a table |
+| teal | Материалы (`material`) | specification position |
+| brown | Аппараты (`apparatus`) | apparatus ledger row |
+| amber | Примечания (`note`) | a reading that was refused, with a reason |
+| red | Без карточки (`unseen`) | trigger word present, **never consumed** by the pipeline |
+| grey | Ячейки Excel (`write`) | a cell actually written to the workbook |
 
 ## «all blocks»
 

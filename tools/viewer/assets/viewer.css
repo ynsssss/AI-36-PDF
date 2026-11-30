@@ -440,7 +440,28 @@ html, body {
 }
 .coverage button:hover { border-color: #a11b27; background: #fff; }
 
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.chips { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.chip-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; }
+.chip-title {
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.chip-reset {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.chip-reset:hover { text-decoration: underline; }
+.chip-reset[hidden] { display: none; }
+.chip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 
 .book-banner {
   margin-bottom: 9px;
@@ -455,20 +476,25 @@ html, body {
 .book-banner b { color: #083d73; }
 
 .chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
   border: 1px solid var(--line);
   background: #fff;
-  border-radius: 999px;
-  padding: 3px 9px;
+  border-radius: 6px;
+  padding: 4px 7px;
   font-size: 11.5px;
   cursor: pointer;
   color: var(--ink);
+  text-align: left;
 }
-.chip .dot { width: 8px; height: 8px; border-radius: 2px; }
-.chip .n { color: var(--muted); font-variant-numeric: tabular-nums; }
-.chip.off { opacity: .42; }
+.chip:hover { border-color: var(--accent); background: #f6f9ff; }
+.chip .dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 2px; }
+.chip .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .n { flex: 0 0 auto; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip.off { opacity: .45; background: #f6f7f8; }
 .chip.off .n { text-decoration: line-through; }
 
 .group { border-top: 1px solid var(--line); padding: 4px 0; }
