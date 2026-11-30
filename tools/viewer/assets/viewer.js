@@ -32,6 +32,72 @@
 
   /* ------------------------------------------------------------- pages */
 
+  /* The extractor stores blocks in a fixed order: OCR is sorted by (y, x) of
+     the top-left corner, native text keeps PDF content-stream order. The number
+     is that stored index + 1, so it matches the ref `p3:ocr:12` exactly. */
+  function renderOrder(page, order) {
+    var layer = el("div", "ov order-layer");
+    var W = page.px[0];
+    var H = page.px[1];
+    var NS = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "order-arrows");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+
+    var markerId = "arrow-p" + page.page;
+    var defs = document.createElementNS(NS, "defs");
+    var marker = document.createElementNS(NS, "marker");
+    marker.setAttribute("id", markerId);
+    marker.setAttribute("markerWidth", "5");
+    marker.setAttribute("markerHeight", "5");
+    marker.setAttribute("refX", "4");
+    marker.setAttribute("refY", "2.5");
+    marker.setAttribute("orient", "auto");
+    marker.setAttribute("markerUnits", "strokeWidth");
+    var tip = document.createElementNS(NS, "path");
+    tip.setAttribute("d", "M0,0 L5,2.5 L0,5 z");
+    marker.appendChild(tip);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    function cx(box) { return (box.x + box.w / 2) * W / 100; }
+    function cy(box) { return (box.y + box.h / 2) * H / 100; }
+    var stroke = Math.max(1, W / 900);
+
+    function line(prev, next) {
+      var x1 = cx(prev), y1 = cy(prev), x2 = cx(next), y2 = cy(next);
+      if (Math.abs(x2 - x1) + Math.abs(y2 - y1) < 2) return;
+      var seg = document.createElementNS(NS, "line");
+      seg.setAttribute("x1", x1); seg.setAttribute("y1", y1);
+      seg.setAttribute("x2", x2); seg.setAttribute("y2", y2);
+      seg.setAttribute("stroke", "#c92a4a");
+      seg.setAttribute("stroke-width", stroke);
+      seg.setAttribute("stroke-opacity", ".34");
+      seg.setAttribute("stroke-linecap", "round");
+      seg.setAttribute("marker-end", "url(#" + markerId + ")");
+      svg.appendChild(seg);
+    }
+
+    order.forEach(function (entry, i) {
+      if (i) line(order[i - 1].box, entry.box);
+    });
+    layer.appendChild(svg);
+
+    order.forEach(function (entry) {
+      var box = entry.box;
+      var num = el("span", "order-num" + (box.method === "ocr" ? " ocr" : ""),
+        entry.index + 1);
+      num.style.left = box.x + "%";
+      num.style.top = box.y + "%";
+      num.title = (box.ref || "") + (box.method === "ocr" ? " · OCR" : " · native") +
+        " · порядок " + (entry.index + 1);
+      num.dataset.ref = box.ref || "";
+      layer.appendChild(num);
+    });
+    return layer;
+  }
+
   function renderPages() {
     data.pages.forEach(function (page) {
       ((page.boxes || []).concat(page.blocks || [])).forEach(function (block) {
@@ -88,6 +154,17 @@
         });
         sheet.appendChild(plain);
       }
+
+      var order = [];
+      var seen = {};
+      (page.boxes || []).concat(page.blocks || []).forEach(function (box) {
+        var match = /:(\d+)$/.exec(box.ref || "");
+        if (!match || seen[box.ref]) return;
+        seen[box.ref] = true;
+        order.push({ box: box, index: parseInt(match[1], 10) });
+      });
+      order.sort(function (a, b) { return a.index - b.index; });
+      if (order.length) sheet.appendChild(renderOrder(page, order));
 
       section.appendChild(sheet);
       pagesEl.appendChild(section);
@@ -232,6 +309,20 @@
     return card;
   }
 
+  /* Numbers are built before the panel registers ref -> item, so wire the
+     clicks afterwards. Claimed blocks open their card; unused ones stay inert. */
+  function wireOrderNumbers() {
+    Array.prototype.forEach.call(document.querySelectorAll(".order-num"), function (num) {
+      var ref = num.dataset.ref;
+      if (!ref || !refItems.has(ref)) return;
+      num.classList.add("clickable");
+      num.addEventListener("click", function (event) {
+        event.stopPropagation();
+        jumpToItem(ref);
+      });
+    });
+  }
+
   /* ---------------------------------------------------------- behaviour */
 
   function toggleKind(kind, chip) {
@@ -324,6 +415,13 @@
     blocksBtn.textContent = on ? "скрыть блоки" : "все блоки";
   });
 
+  var orderBtn = document.getElementById("toggle-order");
+  orderBtn.addEventListener("click", function () {
+    var on = pagesEl.classList.toggle("show-order");
+    orderBtn.classList.toggle("on", on);
+    orderBtn.textContent = on ? "скрыть порядок" : "порядок";
+  });
+
   var bookLink = document.getElementById("workbook");
   if (bookLink && data.workbook && data.workbook.file) {
     bookLink.hidden = false;
@@ -350,5 +448,6 @@
 
   renderPages();
   renderPanel();
+  wireOrderNumbers();
   applyZoom();
 })();

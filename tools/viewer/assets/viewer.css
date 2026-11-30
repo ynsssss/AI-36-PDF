@@ -132,6 +132,39 @@ html, body {
 }
 .pages.show-blocks .box.block { display: block; }
 
+/* Ordinal view: every extracted block, numbered in stored order, with an arrow
+   to the next one. Reading it is how the geometric sort becomes visible. */
+.order-layer { display: none; z-index: 4; }
+.pages.show-order .order-layer { display: block; }
+.pages.show-order .box.block { display: block; }
+.order-arrows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.order-num {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border: 1px solid #b4232f;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .93);
+  color: #a11b27;
+  font: 600 9px/13px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+  pointer-events: auto;
+  cursor: default;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .75);
+}
+.order-num.ocr { border-color: #0b5cad; color: #0b5cad; }
+.order-num.clickable { cursor: pointer; }
+.order-num:hover { background: #fff; box-shadow: 0 0 0 2px rgba(9, 105, 218, .45); }
+
 .pages.focusing .box:not(.on) { opacity: .12; }
 
 .page.flash { animation: pulse 1.1s ease-out 2; }

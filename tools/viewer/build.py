@@ -452,6 +452,7 @@ HTML = """<!doctype html>
     <a id="workbook-full" class="link-button" href="workbook-full.xlsx" download hidden>с аудитом</a>
     <a id="workbook-preview" class="link-button" href="workbook-preview.html" hidden>проверить данные</a>
     <button id="toggle-blocks" title="показать все извлечённые блоки, включая неиспользованные">все блоки</button>
+    <button id="toggle-order" title="порядок блоков: номер на каждом блоке и стрелка к следующему">порядок</button>
     <button id="zoom-out" title="мельче">A−</button>
     <button id="zoom-in" title="крупнее">A+</button>
   </div>

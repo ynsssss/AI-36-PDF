@@ -137,6 +137,23 @@ no outline at all  genuinely not read: drawings, seals, vector line work
 `строительств|монтаж|установк` that no route, note, fact or ledger claimed.
 It should trend to zero; today it does not.
 
+## «порядок»
+
+**порядок** numbers every extracted block in the order the extractor stored it
+and draws a thin arrow to the next block. Native numbers are red, OCR blue.
+
+- native text: PDF content-stream order (paragraph blocks, not sorted)
+- OCR: sorted by the box top-left corner — `y0`, then `x0`
+
+The number is the stored index + 1, so `12` is `p3:ocr:11`. This makes the
+geometric sort visible: on a table page one visual row becomes several numbers,
+and on a two-column page the top of the right column can precede the bottom of
+the left one. Dense drawing pages look like confetti because Tesseract
+`--psm 11` emits word-sized fragments.
+
+The order layer also reveals unclaimed blocks, so it is usable without pressing
+**все блоки** first.
+
 ## Known limits
 
 - Boxes are **block**-level, not sentence-level: a paragraph containing two
