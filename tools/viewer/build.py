@@ -54,6 +54,8 @@ KINDS = {
               "Строительство линии: что строят, откуда и куда."),
     "note": ("Примечания", "#b26a00",
              "Прочитано, но не записано в шаблон; рядом указана причина."),
+    "packet": ("На проверку", "#8250df",
+               "Спорные значения: варианты собраны, решение ещё не принято."),
     "installation": ("Установки", "#6f42c1",
                      "Упоминание устанавливаемого объекта: СТП, щит, аппарат."),
     "fact": ("Значения", "#0969da",
@@ -67,7 +69,7 @@ KINDS = {
     "write": ("Ячейки Excel", "#6e7781",
               "Записано в шаблон: лист!ячейка = значение."),
 }
-PRIORITY = ["route", "note", "installation", "fact", "material", "apparatus", "write", "unseen"]
+PRIORITY = ["route", "note", "packet", "installation", "fact", "material", "apparatus", "write", "unseen"]
 
 
 # --------------------------------------------------------------------------- io
@@ -305,6 +307,29 @@ def build_items(routes, facts, project):
                 key=note.get("owner_id") or "",
             ))
 
+        for n, packet in enumerate(project.get("adjudication_packets") or [], 1):
+            candidates = packet.get("candidates") or []
+            rendered = "; ".join(
+                f"{c.get('id') or '—'}: {c.get('value')} {c.get('unit') or ''}".strip()
+                for c in candidates)
+            add(item(
+                "packet", f"packet-{n}",
+                "На проверку: " + (packet.get("field") or "поле"),
+                packet.get("owner") or "",
+                packet.get("refs") or [],
+                [
+                    ("вопрос", packet.get("question")),
+                    ("варианты", rendered),
+                    ("допустимые решения", ", ".join(packet.get("allowed_relations") or [])),
+                    ("состояние", "ждёт решения"),
+                ],
+                rendered,
+                "held",
+                why=(f"правила не выбрали значение: {packet.get('question') or packet.get('field')}. "
+                     f"Собраны варианты: {rendered}. Поле остаётся пустым до решения."),
+                key=packet.get("id") or "",
+            ))
+
         for n, w in enumerate(project.get("writes", []), 1):
             fact = next((f for f in project.get("facts", []) if f.get("fact_id") == w.get("fact_id")), None)
             refs = []
@@ -450,6 +475,14 @@ def attach_traces(items, project):
                 _step("куда записали",
                       audit_sheet("Примечания и источники") if audit else "Никуда",
                       "write" if audit else "none"),
+            ]
+        elif kind == "packet":
+            options = fields.get("варианты") or entry.get("sub") or ""
+            steps = [
+                src,
+                _step("что нашли", "Спорные варианты: " + _oneline(options, 120), "held"),
+                _step("что решили", "Правила не выбрали значение — нужна проверка", "held"),
+                _step("куда записали", "Пока никуда — поле не заполнено", "none"),
             ]
         elif kind == "installation":
             steps = [

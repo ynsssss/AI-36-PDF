@@ -437,6 +437,7 @@ def project_book(args, *, automatic=None):
                          rowless_route_ids=sorted(overflow), mapping_issues=mapped['review_issues'],
                          apparatus_ledger=automatic.get('apparatus_ledger', {}),
                          table_work=automatic.get('table_work'),
+                         adjudication_packets=automatic.get('adjudication_packets', []),
                          model_review=automatic.get('model_review', []))
         (tmp/'report.json').write_text(json.dumps(audit,ensure_ascii=False,indent=2),'utf-8'); os.link(tmp/'report.json',result); os.link(tmp/'out.xlsx',output)
     if automatic is not None:

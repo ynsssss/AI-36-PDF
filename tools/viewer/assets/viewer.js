@@ -26,7 +26,7 @@
   var paneThumb = document.getElementById("panethumb");
 
   var ORDER = ["route", "installation", "fact", "material", "apparatus",
-               "note", "unseen", "write"];
+               "note", "packet", "unseen", "write"];
 
   /* Chips read as one legend: what was found, what was refused, what was
      written. The same grouping answers "why are there eight kinds?" without a
@@ -34,6 +34,7 @@
   var CHIP_SECTIONS = [
     { title: "Найдено", kinds: ["route", "installation", "fact", "material", "apparatus"] },
     { title: "Отклонено", kinds: ["note", "unseen"] },
+    { title: "На проверку", kinds: ["packet"] },
     { title: "Записано", kinds: ["write"] },
   ];
   var TRIGGER = /строительств|монтаж|установк/i;

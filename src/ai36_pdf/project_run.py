@@ -9,6 +9,7 @@ import time
 from .aisks import AISError
 from .completion_identity import completion_identity
 from .llm_batch import _digest
+from .llm_adjudication import build_packets, collect_cases
 from .openrouter import OpenRouterClient, OpenRouterConfig, OpenRouterError, load_local_env
 from .pdf_extract import PDFExtractConfig, extract_pdf
 from .pipeline import PipelineError, PipelineRun, _read, _write, file_hash
@@ -349,6 +350,9 @@ def run_project(args, *, client=None):
             index.update(journal)
             routes, notes, stations = discover(doc,index,distinct_sections=True)
             notes.extend(journal_notes)
+            # Build review packets before later stages append corroborating
+            # clauses to existing notes; that keeps one text fragment per ref.
+            adjudication = build_packets(collect_cases(notes, index))
             facts, review, coverage, model_reason = _model(run,index,routes,scopes,client=client,cfg=cfg,
                 stop=latest['stopped_at'] if latest else None,replay=replay,input_id=input_id,
                 blocked=credential_error,identity=identity)
@@ -377,6 +381,7 @@ def run_project(args, *, client=None):
             report = {'processing_status':status,'pdf_sha256':digest,'source':'PDF only','prepared_artifact':prepared.name,
                 'page_count':page_count,'page_channels':scopes,'unprocessed_pages':missing,'unfinished_stages':unprocessed,
                 'model_batches':coverage,'model_reason':model_reason,'llm':identity,'locally_extracted_facts':len(local_facts),
+                'adjudication_packets':len(adjudication),
                 'table_work_facts':table_work['facts'],'table_work_model_refs':table_work['matched_model_refs'],
                 'table_work_rejected_owners':len(table_work['rejected_owners']),
                 'accepted_model_candidates':len(facts),'material_positions':len(materials),'routes':len(routes),
@@ -384,13 +389,15 @@ def run_project(args, *, client=None):
                 'apparatus_rows_with_local_distribution':sum(r['local_one_per_support'] for r in apparatus['rows']),
                 'saved_base_used':False,'manual_review_used':False,
                 'stopped_at':time.time() if unprocessed else None}
-            signature = _digest([prepared.name, coverage, model_reason, status, identity, table_work['identity']])
+            signature = _digest([prepared.name, coverage, model_reason, status, identity, table_work['identity'],
+                                  [packet['id'] for packet in adjudication]])
             report['result_identity'] = signature
             if latest and latest.get('result_identity') == signature:
                 return {k:latest[k] for k in ('processing_status','output','report')}
             auto = {'index':index,'routes':routes,'notes':notes,'stations':stations,'facts':local_facts,
                     'materials':materials,'apparatus_ledger':apparatus,
-                    'model_review':review,'table_work':table_work,'status_label':STATUS[status]} if has_values else None
+                    'model_review':review,'adjudication_packets':adjudication,
+                    'table_work':table_work,'status_label':STATUS[status]} if has_values else None
             return _publish(run,ordinal,args,prepared,report,auto)
     except PipelineError:
         raise

@@ -476,6 +476,14 @@ def test_unnumbered_and_numbered_readings_are_linked_without_asserting_two_route
     assert a['possible_overlap_ids'] == [b['id']] and b['possible_overlap_ids'] == [a['id']]
     assert not c.get('possible_overlap_ids') and c['readings']['length.route_km'][0]['value'] == .12
     assert all(r['start'] is None and 'length.route_km' in r['held_fields'] for r in (a,b))
+    packets = audit.get('adjudication_packets') or []
+    length_packet, = [p for p in packets if p['field'] == 'length.route_km'
+                      and {c['value'] for c in p['candidates']} == {0.7, 0.649}]
+    assert length_packet['kind'] == 'conflict'
+    assert length_packet['allowed_relations'] == [
+        'choose', 'refined', 'different', 'unresolved']
+    assert {c['page'] for c in length_packet['candidates']} == {1}
+    assert len(length_packet['sources']) == 2
 
 
 def test_kl_overflow_preserves_every_route_and_typed_values(tmp_path, capsys):
