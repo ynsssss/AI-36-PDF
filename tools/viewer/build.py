@@ -188,6 +188,9 @@ def build_items(routes, facts, project):
                     ("область", r.get("scope")),
                     ("не заполнено", ", ".join(held) or "—"),
                     ("пересечение", ", ".join(r.get("possible_overlap_ids") or []) or "—"),
+                    ("исправления OCR", "; ".join(
+                        f"{x.get('raw')} → {x.get('value')} ({x.get('kind')})"
+                        for x in (r.get("repairs") or [])) or "—"),
                 ],
                 r.get("name", ""),
                 "held" if held else "ok",

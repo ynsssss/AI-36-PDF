@@ -255,6 +255,32 @@ def test_collect_cases_uses_one_fragment_per_ref():
     assert case['sources']['p13:native_text:12'].endswith('0,295 км')
 
 
+def test_collect_cases_keeps_all_refs_of_an_assembled_reading():
+    notes = [{
+        'owner': 'Строительство ВЛ 0,4 кВ Л2 от КТП-601 до участка заявителя',
+        'reason': 'Разные источники указывают разную протяжённость участка; значение не присвоено.',
+        'text': '0.040 км; ориентировочной протяжённостью 0,045 км',
+        'refs': ['p13:ocr:15', 'p13:ocr:16', 'p13:ocr:17', 'p13:ocr:18',
+                 'p6:native_text:8', 'p7:native_text:4'],
+        'readings': [
+            {'raw': '0.040 км', 'refs': ['p13:ocr:15', 'p13:ocr:16',
+                                         'p13:ocr:17', 'p13:ocr:18']},
+            {'raw': 'ориентировочной протяжённостью 0,045 км',
+             'refs': ['p6:native_text:8', 'p7:native_text:4']},
+        ]}]
+    index = {
+        'p13:ocr:15': {'text': 'Строительство отпаечной ВЛ 0,4 кВ ...'},
+        'p13:ocr:17': {'text': 'длиной 0.040 км ... do'},
+        'p6:native_text:8': {'text': 'ориентировочной протяжённостью 0,045 км'},
+        'p7:native_text:4': {'text': 'ориентировочной протяжённостью 0,045 км'},
+    }
+    case, = collect_cases(notes, index)
+    assert case['kind'] == 'conflict'
+    assert [c['value'] for c in case['candidates']] == [0.040, 0.045]
+    assert [len(c['refs']) for c in case['candidates']] == [4, 2]
+    assert set(case['sources']) == set(index)
+
+
 def test_collect_cases_skips_notes_without_paired_readings():
     notes = [{'owner': 'ВЛ 10 кВ', 'reason': 'Протяжённость указана как ориентировочная; '
                                              'точное значение не присвоено.',

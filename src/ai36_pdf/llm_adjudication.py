@@ -260,15 +260,22 @@ def _page(ref):
 def collect_cases(notes, index):
     """Turn unresolved notes with two or more literal readings into cases.
 
-    This is deliberately conservative: it only builds a case when the note has
-    one text fragment per ref and the field can be inferred from the stated
-    reason. Anything ambiguous stays a note.
+    This is deliberately conservative: every reading must carry its own refs
+    and the field must be inferable from the literal text or the stated reason.
+    A reading assembled from several OCR blocks keeps all of its refs. Anything
+    ambiguous stays a note.
     """
     cases = []
     for number, note in enumerate(notes or ()):
-        texts = [part.strip() for part in str(note.get('text') or '').split('; ')]
-        refs = list(note.get('refs') or ())
-        if len(texts) < 2 or len(texts) != len(refs):
+        grouped = note.get('readings')
+        if isinstance(grouped, list) and len(grouped) >= 2:
+            texts = [str(item.get('raw') or '').strip() for item in grouped]
+            groups = [list(item.get('refs') or ()) for item in grouped]
+        else:
+            texts = [part.strip() for part in str(note.get('text') or '').split('; ')]
+            groups = [[ref] for ref in note.get('refs') or ()]
+        if (len(texts) < 2 or len(texts) != len(groups)
+                or any(not text or not refs for text, refs in zip(texts, groups))):
             continue
         kind = _infer(texts, note.get('reason'))
         if kind is None:
@@ -280,7 +287,7 @@ def collect_cases(notes, index):
         else:
             field, unit = 'conductor.mark', None
         candidates, sources = [], {}
-        for text, ref in zip(texts, refs):
+        for text, refs in zip(texts, groups):
             if field == 'length.route_km':
                 value = _length(text)
             elif field == 'conductor.mark':
@@ -292,9 +299,10 @@ def collect_cases(notes, index):
                 candidates = []
                 break
             candidates.append({'value': value, 'unit': unit, 'raw': text,
-                               'page': _page(ref), 'refs': [ref]})
-            if ref in index and index[ref].get('text'):
-                sources[ref] = index[ref]['text']
+                               'page': _page(refs[0]), 'refs': refs})
+            for ref in refs:
+                if ref in index and index[ref].get('text'):
+                    sources[ref] = index[ref]['text']
         if len(candidates) < 2:
             continue
         owner = note.get('owner')
