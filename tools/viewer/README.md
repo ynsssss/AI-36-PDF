@@ -161,18 +161,20 @@ that exact `sheet!cell` and highlights it for a few seconds.
 
 ## Tags
 
-The filter tags form one legend in three rows, in pipeline order:
+The filter tags form one legend in four rows, in pipeline order:
 
 | row | tags |
 |---|---|
 | **Найдено** | Маршруты · Установки · Значения · Материалы · Аппараты |
 | **Отклонено** | Примечания · Без карточки |
+| **На проверку** | Проверка |
 | **Записано** | Ячейки Excel |
 
-Clicking a tag hides its group; clicking again restores it. **reset** appears
-once anything is hidden. Labels are short plural nouns, so the legend reads the
-same way at every level: what the pipeline found, what it refused, what it
-wrote.
+Clicking a tag shows **only** that group: the other groups and their page boxes
+are hidden, the tag stays highlighted, and the panel scrolls to the group.
+Clicking the same tag again, or **reset**, brings every group back. Labels are
+short plural nouns, so the legend reads the same way at every level: what the
+pipeline found, what it refused, what awaits a decision, what it wrote.
 
 ## Colour legend
 
@@ -184,6 +186,7 @@ wrote.
 | teal | Материалы (`material`) | specification position |
 | brown | Аппараты (`apparatus`) | apparatus ledger row |
 | amber | Примечания (`note`) | a reading that was refused, with a reason |
+| light purple | Проверка (`packet`) | conflicting candidates waiting for a decision; field stays empty |
 | red | Без карточки (`unseen`) | trigger word present, **never consumed** by the pipeline |
 | grey | Ячейки Excel (`write`) | a cell actually written to the workbook |
 

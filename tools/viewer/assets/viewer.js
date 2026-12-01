@@ -55,6 +55,7 @@
   var current = [];           // boxes currently flashed
   var unseenItems = [];
   var unseenCursor = -1;
+  var soloKind = null;        // active chip filter; null shows every group
   var zoom = 1;
 
   function el(tag, cls, text) {
@@ -447,18 +448,16 @@
     reset.title = "show every group again";
     reset.hidden = true;
     reset.addEventListener("click", function () {
-      Array.prototype.forEach.call(chipsEl.querySelectorAll(".chip[data-kind]"), function (chip) {
-        setKind(chip.dataset.kind, chip, false);
-      });
+      setSolo(null);
     });
 
-    CHIP_SECTIONS.forEach(function (section, index) {
+    CHIP_SECTIONS.forEach(function (section) {
       var kinds = section.kinds.filter(function (k) { return data.counts[k]; });
       if (!kinds.length) return;
       var box = el("div", "chip-section");
       var head = el("div", "chip-head");
       head.appendChild(el("span", "chip-title", section.title));
-      if (index === 0) head.appendChild(reset);
+      if (!chipsEl.querySelector(".chip-head .chip-reset")) head.appendChild(reset);
       box.appendChild(head);
 
       var grid = el("div", "chip-grid");
@@ -466,12 +465,13 @@
         var chip = el("button", "chip");
         chip.type = "button";
         chip.dataset.kind = kind;
+        chip.title = "show only " + LABEL[kind];
         var dot = el("span", "dot");
         dot.style.background = COLOR[kind];
         chip.appendChild(dot);
         chip.appendChild(el("span", "label", LABEL[kind]));
         chip.appendChild(el("span", "n", data.counts[kind]));
-        chip.addEventListener("click", function () { toggleKind(kind, chip); });
+        chip.addEventListener("click", function () { toggleKind(kind); });
         grid.appendChild(chip);
       });
       box.appendChild(grid);
@@ -795,19 +795,43 @@
 
   /* ---------------------------------------------------------- behaviour */
 
-  function toggleKind(kind, chip) {
-    setKind(kind, chip, !chip.classList.contains("off"));
+  /* Clicking a tag shows only that group. Clicking it again, or the reset
+     button, brings every group back. The active tag stays highlighted; the
+     others are muted because their data is hidden. */
+  function toggleKind(kind) {
+    setSolo(soloKind === kind ? null : kind);
   }
 
-  function setKind(kind, chip, off) {
-    chip.classList.toggle("off", off);
-    var group = document.getElementById("group-" + kind);
-    if (group) group.classList.toggle("hidden", off);
-    Array.prototype.forEach.call(pagesEl.querySelectorAll(".k-" + kind), function (node) {
-      node.classList.toggle("hidden", off);
+  function setSolo(kind) {
+    soloKind = kind || null;
+    Array.prototype.forEach.call(chipsEl.querySelectorAll(".chip[data-kind]"), function (chip) {
+      var active = !soloKind || chip.dataset.kind === soloKind;
+      chip.classList.toggle("off", !active);
+      chip.classList.toggle("active", !!soloKind && chip.dataset.kind === soloKind);
+    });
+    ORDER.forEach(function (k) {
+      var group = document.getElementById("group-" + k);
+      if (group) group.classList.toggle("hidden", !!soloKind && k !== soloKind);
+      Array.prototype.forEach.call(pagesEl.querySelectorAll(".k-" + k), function (node) {
+        node.classList.toggle("hidden", !!soloKind && k !== soloKind);
+      });
     });
     var reset = chipsEl.querySelector(".chip-reset");
-    if (reset) reset.hidden = !chipsEl.querySelector(".chip[data-kind].off");
+    if (reset) reset.hidden = !soloKind;
+    if (!soloKind) return;
+    var group = document.getElementById("group-" + soloKind);
+    if (!group) return;
+    group.open = true;
+    var panel = document.querySelector(".panel");
+    var scrolls = panel && panel.scrollHeight > panel.clientHeight + 4;
+    if (scrolls) {
+      var top = panel.scrollTop + group.getBoundingClientRect().top
+        - panel.getBoundingClientRect().top - 8;
+      if (panel.scrollTo) panel.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      else panel.scrollTop = Math.max(0, top);
+    } else if (group.scrollIntoView) {
+      group.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   function clearFocus() {
