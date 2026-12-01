@@ -27,8 +27,13 @@ import re
 from decimal import Decimal
 
 _HEAD = re.compile(
-    r'^(?:[▪•]|§|\d+[.)])?\s*строительство\s+(?:отп\.\s*)?'
+    r'^(?:[▪•]|§|\d+[.)])?\s*строительство\s+(?:отпаечной\s+)?(?:отп\.\s*)?'
     r'(?P<kind>ВЛ[ЗИ]?)\s*[- ]?\s*(?P<v>0[,.]4|6|10)\s*кВ\b', re.I)
+# The generic line scanner in project_routes sees this shorter form.  A rejected
+# statement in the wider form (e.g. «отпаечной») still needs its own note.
+_GENERIC_HEAD = re.compile(
+    r'^(?:[▪•]|\d+[.)])?\s*строительство\s+(?:участка\s+)?'
+    r'(?:ВЛ[ЗИ3]?|КЛ)\s*[- ]?\s*(?:0[,.]4|6|10)\s*кВ\b', re.I)
 # An approximate length is not an exact engineering value.
 _QUAL = r'(?:(?:ориентировочн\w*|примерн\w*|около|приблизительн\w*)\s+|[≈~]\s*)'
 _LENGTH = re.compile(
@@ -44,17 +49,21 @@ _MARK_VALUE = re.compile(
     r'|ВЛЗ\s+\d+(?:[,.]\d+)?\s*мм[2²])', re.I)
 # Начало участка: опора существующей/реконструируемой ВЛ либо РУ новой ТП.
 _ORIGIN_POLE = re.compile(
-    r'(?:(?P<q>существующ\w*|проектируем\w*)\s+)?(?:опоры|оп\.)\s*№?\s*(?P<pole>\d+)'
+    r'(?:(?P<q>существующ\w*|проектируем\w*|сущ\.?)\s+)?(?:опоры|оп\.)\s*№?\s*(?P<pole>\d+)'
     r'(?:\s+ВЛ\s*(?P<ov>\d+(?:[,.]\d+)?)\s*кВ)?(?:\s+(?:ф|фидер)\s*\.?\s*(?P<fdr>\d+))?'
-    r'(?:\s+ПС\s+(?P<sub>«[^»]+»|[А-ЯЁ][а-яё-]+))?$', re.I)
+    r'(?:\s+ПС\s+(?P<sub>«[^»]+»|[А-ЯЁ][а-яё-]+))?', re.I)
 _ORIGIN_BUS = re.compile(
     r'РУ\s*(?P<v>0[,.]4|6|10)\s*кВ\s+(?P<tp>[КС]?ТП)\s*[- №]*\s*(?P<id>\d+)$', re.I)
 # Конец участка: проектируемая ТП либо граница участка заявителя.
 _END_TP = re.compile(
     r'(?:(?:проектируем\w*|нов\w*)\s+)?(?P<tp>[КС]?ТП)\s*(?:[-№]\s*(?P<id>\d+))?'
     r'(?:\s+на\s+\d+\s*кВА)?$', re.I)
-_END_APP = re.compile(r'границ\w*\s+(?:участка\s+)?заявителя$', re.I)
+_END_APP = re.compile(r'(?:границ\w*\s+)?участка\s+заявителя$', re.I)
 _CIRCUIT = re.compile(r'(?P<feeder>(?:Л|линия)\s*\.?\s*№?\s*\d+(?:/\d+)?)$', re.I)
+# Питающий пункт и (если прочитан) фидер прямо перед «от»: Л2 КТП-601.
+_APP_PREFIX = re.compile(
+    r'(?:(?P<feeder>(?:Л|линия)\s*\.?\s*№?\s*\d+(?:/\d+)?)\s+)?'
+    r'(?P<supply>[КС]?ТП\s*[-–—№]?\s*\d+(?:/\d+)?)$', re.I)
 # Отрицание или альтернатива: участок не создаётся, строка остаётся обычному читателю.
 _NEGATIVE = re.compile(r'\b(?:вариант\w*|альтернатив\w*|демонтаж\w*|не\s+предусматр\w*|или|либо)\b', re.I)
 WRAPPED_NEGATION = re.compile(r'^\s*[,;:–—(\-]*\s*не\s+предусматр\w*\b', re.I)
@@ -63,7 +72,7 @@ NEGATED_WORK = 'В продолжении указано, что строите�
 _COMPETE = re.compile(
     r'^\s*(?:[,/;]|[-–—(]*\s*(?:или\b|либо\b|вариант\w*\b|альтернатив\w*\b|'
     r'а\s+также\b|(?:и\s+)?(?:от|до)\b|и\s+(?:опор|КТП|СТП|РУ)))', re.I)
-_BOUNDARY = re.compile(r'\bот\b|\bдо\b', re.I)
+_BOUNDARY = re.compile(r'\bот\b|\bдо\b|\bdo\b(?=\s+(?:участка|границ))', re.I)
 _VOLT = re.compile(r'\b(\d+(?:[,.]\d+)?)\s*кВ\b', re.I)
 _NEAR_POLE = re.compile(r'\bот\s+(?:существующ\w*\s+|проектируем\w*\s+)?(?:оп\w*|оп)\.?\s*№?\s*(\d+)', re.I)
 _FEEDER_REF = re.compile(r'\b(?P<kind>л(?:ини[яию])?|ф(?:идер[ау]?)?)\s*\.?\s*№?\s*(?P<num>\d+(?:/\d+)?)(?![\w/])', re.I)
@@ -90,6 +99,59 @@ def _feeder_key(hit):
 
 def _supply_key(text):
     return _norm(text.replace('–', '-').replace('—', '-'))
+
+
+def _display_supply(raw):
+    return re.sub(r'\s*[-–—№]\s*', '-', raw).replace(' ', '')
+
+
+def _display_feeder(raw):
+    return re.sub(r'[.\s№]', '', raw)
+
+
+def _clean_feeders(sources):
+    """Feeder labels read cleanly on a page, keyed by page, voltage and supply.
+
+    A repaired reading may only use a label that the same page states without
+    damage; a damaged token is never mapped by character similarity.
+    """
+    clean = {}
+    for ref, rec in sources.items():
+        text = rec.get('clause') or rec.get('text') or ''
+        flat = ' '.join(text.split())
+        if not flat or _HEAD.match(flat):
+            continue
+        feeders = list(_FEEDER_REF.finditer(text))
+        supplies = list(_SUPPLY_REF.finditer(text))
+        volts = {v.replace(',', '.') for v in _VOLT.findall(text)}
+        if len(feeders) != 1 or len(supplies) != 1 or len(volts) != 1:
+            continue
+        key = (rec.get('page'), float(next(iter(volts))),
+               _supply_key(supplies[0][0]))
+        clean.setdefault(key, []).append((feeders[0][0], ref))
+    return clean
+
+
+def _repair_text(text, *, page, voltage, clean):
+    """Repair only two OCR boundary forms, using evidence on the same page."""
+    repairs = []
+    if re.search(r'\bdo\s+(?:участка|границ)', text, re.I):
+        text = re.sub(r'\bdo(?=\s+(?:участка|границ))', 'до', text, flags=re.I)
+        repairs.append({'kind': 'boundary', 'raw': 'do', 'value': 'до', 'refs': []})
+    m = re.search(
+        r'(?P<token>[A-Za-zА-Яа-я]{1,5})\s+'
+        r'(?P<supply>[КС]?ТП\s*[-–—№]?\s*\d+(?:/\d+)?)\s+от\b', text, re.I)
+    if m and not _FEEDER_REF.fullmatch(m['token']):
+        options = clean.get((page, voltage, _supply_key(m['supply']))) or []
+        values = {_norm(feeder) for feeder, _ in options}
+        if len(values) == 1:
+            value = next(iter(values))
+            refs = [ref for feeder, ref in options if _norm(feeder) == value]
+            feeder = options[0][0]
+            text = text[:m.start('token')] + feeder + text[m.end('token'):]
+            repairs.append({'kind': 'feeder', 'raw': m['token'],
+                            'value': feeder, 'refs': refs})
+    return text, repairs
 
 
 def next_text(lines, start):
@@ -120,35 +182,69 @@ def _parse(text, *, distinct_sections=False):
         else:
             mark_note = hit[0].strip(' .,')
         rest = rest[:hit.start()] + ' ' + rest[hit.end():]
+    else:
+        # «проводом СИП-4 4х16» states the conductor without the word «марки».
+        # The mark is taken only from a complete supported reading.
+        loose = re.search(r'\bпроводом\s+(?:марки\s+)?(?P<mark>' + _MARK_VALUE.pattern + r')',
+                          rest, re.I)
+        if loose:
+            raw = ' '.join(loose['mark'].split())
+            if _FEEDER_REF.search(raw) or _SUPPLY_REF.search(raw) or _VOLT.search(raw):
+                return None
+            mark = {'value': raw, 'raw': loose[0].strip()}
+            rest = rest[:loose.start()] + ' ' + rest[loose.end():]
     rest = ' '.join(rest.split()).strip(' .,;')
     # Exactly one origin before exactly one destination.  Two origins or two
     # destinations are two different circuits, never a prefix to guess from.
-    if [m[0].casefold() for m in _BOUNDARY.finditer(rest)] != ['от', 'до']:
+    boundaries = [('до' if m[0].casefold() == 'do' else m[0].casefold())
+                  for m in _BOUNDARY.finditer(rest)]
+    if boundaries != ['от', 'до']:
         return None
     prefix, origin, end = (p.strip(' .,;') for p in _BOUNDARY.split(rest))
     circuit = None
     if prefix:
         circuit = _CIRCUIT.fullmatch(prefix)
-        if not circuit:
-            return None
-        circuit = circuit['feeder']
+        circuit = circuit['feeder'] if circuit else None
     voltage = float(head['v'].replace(',', '.'))
     kind = head['kind'].upper()
     works = f'Строительство {kind} {head["v"]} кВ'
     if _END_APP.fullmatch(end):
         bus = _ORIGIN_BUS.fullmatch(origin)
         # От РУ проектируемой ТП с обозначенной линией: питающий пункт назван здесь же.
-        if not bus or not circuit:
+        if bus and circuit:
+            # Шина другого напряжения не питает эту линию.
+            if float(bus['v'].replace(',', '.')) != voltage:
+                return None
+            supply = f'{bus["tp"].upper()}-{bus["id"]}'
+            return {'key': ('ВЛ', voltage, _norm(circuit), _norm(supply), 'app'),
+                    'kind': kind, 'voltage': voltage, 'feeder': circuit, 'supply': supply,
+                    'works': works, 'start': f'РУ {bus["v"]} кВ {supply}', 'end': 'граница участка заявителя',
+                    'dest_name': 'границы участка заявителя', 'dest_id': None,
+                    'pole': None, 'pole_no': None, 'length': length, 'mark': mark, 'mark_note': mark_note}
+        # От существующей опоры до участка заявителя: фидер и питающий пункт
+        # названы перед «от», а конец участка — границей участка заявителя.
+        app = _APP_PREFIX.fullmatch(prefix)
+        pole = _ORIGIN_POLE.match(origin)
+        if not app or not app['feeder'] or not pole:
             return None
-        # Шина другого напряжения не питает эту линию.
-        if float(bus['v'].replace(',', '.')) != voltage:
+        tail = origin[pole.end():].strip(' .,;')
+        if tail and not re.match(r'^(?:по|на|в|со|с|из)\b', tail, re.I):
             return None
-        supply = f'{bus["tp"].upper()}-{bus["id"]}'
-        return {'key': ('ВЛ', voltage, _norm(circuit), _norm(supply), 'app'),
-                'kind': kind, 'voltage': voltage, 'feeder': circuit, 'supply': supply,
-                'works': works, 'start': f'РУ {bus["v"]} кВ {supply}', 'end': 'граница участка заявителя',
-                'dest_name': 'границы участка заявителя', 'dest_id': None,
-                'pole': None, 'pole_no': None, 'length': length, 'mark': mark, 'mark_note': mark_note}
+        if pole['fdr'] or pole['sub']:
+            return None
+        if pole['ov'] and float(pole['ov'].replace(',', '.')) != voltage:
+            return None
+        feeder = _display_feeder(app['feeder'])
+        supply = _display_supply(app['supply'])
+        start = ' '.join(x for x in (pole['q'], f'оп. №{pole["pole"]}') if x)
+        return {'key': ('ВЛ', voltage, _norm(feeder), _norm(supply), 'app'),
+                'kind': kind, 'voltage': voltage, 'feeder': feeder, 'supply': supply,
+                'works': works, 'start': start, 'end': 'участок заявителя',
+                'dest_name': 'участка заявителя', 'dest_id': None,
+                'pole': start, 'pole_no': pole['pole'],
+                'length': length, 'mark': mark, 'mark_note': mark_note}
+    if prefix and not circuit:
+        return None
     tp = _END_TP.fullmatch(end)
     if not tp:
         return None
@@ -182,8 +278,22 @@ def _signature(record):
 
 
 def _statements(sources, native_pages, *, distinct_sections=False):
-    """Accepted statements and the source lines they own."""
+    """Accepted statements and the source lines they own.
+
+    A statement may be split by OCR into consecutive blocks on one page.  The
+    blocks are joined in reading order only when the next block continues the
+    sentence; a heading or a new construction statement stops the join.
+    """
     statements, notes, consumed = [], [], set()
+    clean = _clean_feeders(sources)
+    order = {}
+    for ref, rec in sources.items():
+        order.setdefault((rec.get('page'), rec.get('method')), []).append(ref)
+
+    def parse_line(text, page, voltage):
+        repaired, repairs = _repair_text(text, page=page, voltage=voltage, clean=clean)
+        return _parse(repaired, distinct_sections=distinct_sections), repairs
+
     for ref, rec in sources.items():
         # OCR of a page that already carries native text would double-count the
         # same statement and turn one disputed value into a fake majority.
@@ -191,20 +301,67 @@ def _statements(sources, native_pages, *, distinct_sections=False):
             continue
         lines = (rec.get('clause') or rec.get('text') or '').splitlines()
         for i, line in enumerate(lines):
-            if not _HEAD.match(' '.join(line.split())):
+            flat_line = ' '.join(line.split())
+            head = _HEAD.match(flat_line)
+            if not head:
                 continue
+            voltage = float(head['v'].replace(',', '.'))
             found = []
             for n in range(1, min(4, len(lines) - i) + 1):
                 if not lines[i + n - 1].strip():
                     continue
                 text = ' '.join(' '.join(lines[i:i + n]).split())
-                record = _parse(text, distinct_sections=distinct_sections)
+                record, repairs = parse_line(text, rec.get('page'), voltage)
                 if record:
-                    found.append((n, text, record))
+                    found.append((n, text, record, [], repairs))
+            extra_refs = []
+            if not found and rec.get('method') == 'ocr':
+                key = (rec.get('page'), rec.get('method'))
+                following = order.get(key, [])
+                start = following.index(ref) + 1 if ref in following else len(following)
+                acc = flat_line
+                extra_refs = []
+                for next_ref in following[start:start + 5]:
+                    next_block = (sources[next_ref].get('clause')
+                                  or sources[next_ref].get('text') or '')
+                    next_flat = ' '.join(next_block.split())
+                    if not next_flat:
+                        continue
+                    if re.fullmatch(r'[\s\-–—.,;:]+', next_flat):
+                        extra_refs.append(next_ref)
+                        continue
+                    if _HEAD.match(next_flat):
+                        break
+                    # Only a lower-case continuation or a named continuation is
+                    # joined; a new sentence or a heading stays separate.
+                    if next_flat[0].isupper() and not re.match(
+                            r'^(?:Длиной|Протяж|До|Участка|Проводом|По)\b',
+                            next_flat, re.I):
+                        break
+                    extra_refs.append(next_ref)
+                    acc = ' '.join((acc + ' ' + next_flat).split())
+                    record, repairs = parse_line(acc, rec.get('page'), voltage)
+                    if record:
+                        found.append((len(lines) - i, acc, record,
+                                      list(extra_refs), repairs))
+                        break
             if not found:
+                if not _GENERIC_HEAD.match(flat_line):
+                    notes.append({
+                        'owner': 'Проект', 'text': flat_line,
+                        'reason': 'Нет однозначной идентичности одного проектного участка в этой строке',
+                        'refs': [ref]})
                 continue
-            n, text, record = found[-1]
-            after_i, after = next_text(lines, i + n)
+            n, text, record, extra_refs, repairs = found[-1]
+            after = ''
+            if extra_refs:
+                key = (rec.get('page'), rec.get('method'))
+                following = order.get(key, [])
+                pos = following.index(extra_refs[-1]) + 1 if extra_refs[-1] in following else len(following)
+                if pos < len(following):
+                    after = ' '.join((sources[following[pos]].get('text') or '').split())
+            else:
+                after_i, after = next_text(lines, i + n)
             if WRAPPED_NEGATION.match(after):
                 notes.append({'owner': 'Проект', 'text': '\n'.join(lines[i:after_i+1]),
                               'reason': NEGATED_WORK, 'refs': [ref]})
@@ -212,14 +369,22 @@ def _statements(sources, native_pages, *, distinct_sections=False):
                 continue
             # Two readings of the same lines (short prefix vs full sentence) mean
             # the boundary is unclear: no circuit from a partial match.
-            if len({_signature(r) for _, _, r in found}) > 1:
+            if len({_signature(r) for _, _, r, _, _ in found}) > 1:
                 continue
             if _COMPETE.match(after):
                 continue
-            record.update(ref=ref, line=i, span=n, clause=text)
+            for repair in repairs:
+                if not repair['refs']:
+                    repair['refs'] = [ref, *extra_refs]
+            record.update(ref=ref, line=i, span=n, clause=text,
+                          extra_refs=extra_refs, repairs=repairs)
             if not any(s['ref'] == ref and s['clause'] == text for s in statements):
                 statements.append(record)
             consumed.update((ref, i + k) for k in range(n))
+            for extra in extra_refs:
+                extra_lines = (sources[extra].get('clause')
+                               or sources[extra].get('text') or '').splitlines()
+                consumed.update((extra, k) for k in range(len(extra_lines)))
     return statements, notes, consumed
 
 
@@ -259,6 +424,7 @@ def _withhold(owner, readings, reason):
         kept = merged.setdefault(reading['raw'], {'raw': reading['raw'], 'refs': []})
         kept['refs'].extend(ref for ref in reading['refs'] if ref not in kept['refs'])
     return {'owner': owner, 'text': '; '.join(merged), 'reason': reason,
+            'readings': list(merged.values()),
             'refs': list(dict.fromkeys(ref for r in merged.values() for ref in r['refs']))}
 
 
@@ -276,7 +442,11 @@ def statement_routes(digest, sources, *, distinct_sections=False):
         volts = f'{records[0]["voltage"]:g}'.replace('.', ',')
         name = (f'Строительство {records[0]["kind"]} {volts} кВ '
                 f'{records[0]["feeder"]} от {records[0]["supply"]} до {records[0]["dest_name"]}')
-        refs = list(dict.fromkeys(r['ref'] for r in records))
+        refs = list(dict.fromkeys(
+            [r['ref'] for r in records]
+            + [ref for r in records for ref in (r.get('extra_refs') or [])]
+            + [ref for r in records for repair in (r.get('repairs') or [])
+               for ref in (repair.get('refs') or [])]))
         endpoints = {r['dest_id'] for r in records if r['dest_id']}
         if len(endpoints) > 1:  # legacy project-book preserves its existing contract
             notes.append({'owner': name, 'text': '; '.join(sorted(endpoints)),
@@ -291,7 +461,8 @@ def statement_routes(digest, sources, *, distinct_sections=False):
         else:
             claims = []
         lengths = [{'value': r['length']['value'], 'raw': r['length']['raw'],
-                    'approx': r['length']['approx'], 'refs': [r['ref']]}
+                    'approx': r['length']['approx'],
+                    'refs': list(dict.fromkeys([r['ref'], *(r.get('extra_refs') or [])]))}
                    for r in records if r['length']]
         # Context cannot supply a measurement missing from the work statement.
         if lengths:
@@ -308,9 +479,12 @@ def statement_routes(digest, sources, *, distinct_sections=False):
             readings['length.route_km'] = [{'value': float(lengths[0]['value']), 'unit': 'км',
                                             'raw': lengths[0]['raw'],
                                             'refs': list(dict.fromkeys(x for r in lengths for x in r['refs']))}]
-        marks = [{'value': r['mark']['value'], 'raw': r['mark']['raw'], 'refs': [r['ref']]}
+        marks = [{'value': r['mark']['value'], 'raw': r['mark']['raw'],
+                  'refs': list(dict.fromkeys([r['ref'], *(r.get('extra_refs') or [])]))}
                  for r in records if r['mark']]
-        unadmitted = [{'raw': r['mark_note'], 'refs': [r['ref']]} for r in records if r['mark_note']]
+        unadmitted = [{'raw': r['mark_note'],
+                       'refs': list(dict.fromkeys([r['ref'], *(r.get('extra_refs') or [])]))}
+                      for r in records if r['mark_note']]
         if unadmitted:
             notes.append(_withhold(name, unadmitted,
                                    'Полная марка провода не установлена по этому чтению.'))
@@ -323,7 +497,8 @@ def statement_routes(digest, sources, *, distinct_sections=False):
                                           'raw': marks[0]['raw'],
                                           'refs': list(dict.fromkeys(x for m in marks for x in m['refs']))}]
         starts = [{'value': r['pole_no'] or r['start'], 'raw': r['pole'] or r['start'],
-                   'refs': [r['ref']]} for r in records]
+                   'refs': list(dict.fromkeys([r['ref'], *(r.get('extra_refs') or [])]))}
+                  for r in records]
         starts += [claim for claim in claims if claim['field'] == 'pole']
         if len({_norm(str(s['value'])) for s in starts}) > 1:
             notes.append(_withhold(name, starts,
@@ -340,8 +515,20 @@ def statement_routes(digest, sources, *, distinct_sections=False):
                   'readings': readings, 'scope': 'explicit_statement', 'start': start,
                   'end': records[0]['end'],
                   'source_clauses': list(dict.fromkeys(r['clause'] for r in records)),
-                  'source_spans': [{'ref': r['ref'], 'start_line': r['line'],
-                                    'end_line_exclusive': r['line'] + r['span']} for r in records]}
+                  'source_spans': [
+                      {'ref': r['ref'], 'start_line': r['line'],
+                       'end_line_exclusive': r['line'] + r['span']}
+                      for r in records
+                  ] + [
+                      {'ref': extra, 'start_line': 0,
+                       'end_line_exclusive': max(1, len(
+                           (sources[extra].get('clause') or sources[extra].get('text') or ''
+                            ).splitlines()))}
+                      for r in records for extra in (r.get('extra_refs') or [])
+                  ]}
+        repairs = [repair for r in records for repair in (r.get('repairs') or [])]
+        if repairs:
+            entity['repairs'] = repairs
         if distinct_sections:
             entity['held_fields'] = held_fields
             entity['destination_id'] = records[0]['dest_id']

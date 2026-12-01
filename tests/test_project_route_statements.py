@@ -206,3 +206,70 @@ def test_public_book_preserves_true_context_conflict(tmp_path):
     assert not any(w['field_key'] == 'length.route_km' for w in audit['writes'])
     note, = [n for n in audit['notes'] if n['reason'].startswith('Разные источники')]
     assert (note['text'], note['refs']) == ('180 м; 190 м', ['p1:native_text:0', 'p2:native_text:0'])
+
+
+def _ocr(blocks):
+    return {f'p{page}:ocr:{i}': {'text': text, 'page': page, 'method': 'ocr'}
+            for page, items in blocks.items() for i, text in enumerate(items)}
+
+
+def test_ocr_statement_split_across_blocks_is_assembled_from_literal_forms():
+    rows = _ocr({13: [
+        'Строительство отпаечной ВЛ 0,4 кВ NZ КТП -601 от сущ. оп. №78 проводом СИП-4 4x16',
+        '-',
+        'длиной 0.040 км по вновь устанавливаемым железобетонным опорам на стойках СВ95-35 do',
+        'участка заявителя.',
+        'расчетное максимальное падение напряжение на ВЛ 0,4 кВ Л2 КТП -601',
+    ]})
+    rows['p7:native_text:4'] = {
+        'text': '1.Строительство ВЛ 0,4кВ проводом СИП 4х16мм2 от опоры №78 '
+                'ВЛ 0,4 кВ Л.2 КТП -601, ориентировочной протяжённостью 0,045 км',
+        'page': 7, 'method': 'native_text'}
+    routes, notes, _ = discover({'document': {'sha256': 'a' * 64}}, rows,
+                                distinct_sections=True)
+    route, = routes
+    assert (route['feeder'], route['supply'], route['start'], route['end']) == (
+        'Л2', 'КТП-601', 'сущ. оп. №78', 'участок заявителя')
+    assert route['readings']['conductor.mark'][0]['value'] == 'СИП-4 4x16'
+    assert 'length.route_km' in route['held_fields']
+    assert 'length.route_km' not in route['readings']
+    assert route['refs'] == ['p13:ocr:0', 'p13:ocr:1', 'p13:ocr:2', 'p13:ocr:3', 'p13:ocr:4']
+    assert {(r['kind'], r['raw'], r['value']) for r in route['repairs']} == {
+        ('boundary', 'do', 'до'), ('feeder', 'NZ', 'Л2')}
+    dispute, = [n for n in notes if n['reason'].startswith('Разные источники')]
+    assert '0.040' in dispute['text'] and '0,045' in dispute['text']
+    readings = {r['raw']: r['refs'] for r in dispute['readings']}
+    assert readings['0.040 км'] == ['p13:ocr:0', 'p13:ocr:1', 'p13:ocr:2', 'p13:ocr:3']
+    assert readings['ориентировочной протяжённостью 0,045 км'] == ['p7:native_text:4']
+
+
+def test_cross_block_assembly_stops_at_a_new_sentence():
+    rows = _ocr({13: [
+        'Строительство отпаечной ВЛ 0,4 кВ Л2 КТП -601 от сущ. оп. №78 проводом СИП-4 4x16',
+        'Монтаж выносного щита учета НКУ-ЩУ-3-4',
+        'длиной 0.040 км до участка заявителя',
+    ]})
+    routes, notes, _ = discover({'document': {'sha256': 'a' * 64}}, rows,
+                                distinct_sections=True)
+    assert routes == []
+    assert any(n['refs'] == ['p13:ocr:0'] for n in notes)
+
+
+def test_damaged_feeder_without_clean_same_page_reading_is_not_guessed():
+    rows = _ocr({10: [
+        'Строительство отпаечной ВЛ 0,4 кВ AZ КТП -601 от сущ. оп. №78 проводом СИП-4 4x16',
+        'длиной 0.040 км по вновь устанавливаемым железобетонным опорам do',
+        'участка заявителя.',
+    ]})
+    routes, notes, _ = discover({'document': {'sha256': 'a' * 64}}, rows,
+                                distinct_sections=True)
+    assert routes == []
+    assert any(n['refs'] == ['p10:ocr:0'] for n in notes)
+
+
+def test_pole_to_applicant_requires_a_named_supply():
+    rows = _ocr({1: ['Строительство ВЛ 0,4 кВ от сущ. оп. №78 до участка заявителя']})
+    routes, notes, _ = discover({'document': {'sha256': 'a' * 64}}, rows,
+                                distinct_sections=True)
+    assert routes == []
+    assert any(n['refs'] == ['p1:ocr:0'] for n in notes)
