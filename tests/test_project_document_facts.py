@@ -83,6 +83,35 @@ def test_corrupt_conductor_mark_does_not_contaminate_typed_length():
     assert {f['value'] for f in facts if f['role']=='conductor.length_m'}=={120,125}
 
 
+def test_damaged_conductor_mark_is_repaired_by_clean_readings():
+    facts = _extract({
+        3: _tep('1\nСтроительная длина ВЛЗ-10кВ\nм.\n649',
+                '2\nПровод СИП-3 1 ģ50 в 3 нитки\nм.\n655'),
+        9: [_block('Строительная длина ВЛЗ-10кВ от оп.61', 10),
+            _block('СИП-3 1х50', 40)],
+    })
+    mark, = [f for f in facts if f['role'] == 'conductor.mark']
+    assert 'withheld_reason' not in mark
+    assert mark['value'] == 'СИП-3 1х50'
+    assert 'ģ' in mark['raw'] and 'СИП-3 1х50' in mark['raw']
+    assert any(ref.startswith('p9:') for ref in mark['refs'])
+
+
+def test_damaged_conductor_mark_stays_withheld_without_clean_reading():
+    facts = _extract({3: _tep('1\nПровод СИП-3 1 ģ50\nм.\n655')})
+    mark, = [f for f in facts if f['role'] == 'conductor.mark']
+    assert mark.get('withheld_reason')
+
+
+def test_climate_prose_pair_sets_both_districts():
+    facts = _extract({2: [_block(
+        '2 Расчетные климатические условия II район по ветру, II по гололеду', 10)]})
+    got = {f['role']: f['value'] for f in facts
+           if f['role'] in ('project.ice_district', 'project.wind_district')}
+    assert got == {'project.ice_district': 2, 'project.wind_district': 2}
+    assert all(f['sheet'] is None for f in facts if f['role'] in got)
+
+
 def test_explicit_complete_route_in_table_row_binds_unique_route():
     route = {'id': 'r:main', 'name': 'ВЛ 6 кВ ф.2 ПС Ясная', 'voltage': 6, 'sheet': 'ВЛ-6-10кВ'}
     facts = _extract({3: _tep('1\nСтроительная длина ВЛЗ-6кВ ф. 2 ПС Ясная\nм\n200')}, [route])

@@ -38,6 +38,14 @@ _LIST = re.compile(r'\d+(?:\s*,\s*\d+)*')
 _MARK = re.compile(r'[А-ЯЁA-Z][А-ЯЁA-Z0-9-]*\d[А-ЯЁA-Z0-9*.-]*(?:\s+\d+\s*°)?', re.I)
 _ANGLE_SUFFIX = re.compile(r'\s+(\d+)\s*°$')
 _POST_PREFIXES = {'одно': 1, 'двух': 2, 'трех': 3, 'четырех': 4}
+_ROMAN_DISTRICT = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4}
+_DISTRICT_PAIR = re.compile(
+    r'\b(?P<a>[IVX]+|\d)\s*(?:район|радон)\s+по\s+(?P<a_dir>ветру|голол[её]ду)'
+    r'\s*[,;]?\s*(?P<b>[IVX]+|\d)\s*(?:(?:район|радон)\s+)?по\s+(?P<b_dir>ветру|голол[её]ду)',
+    re.I)
+_CONDUCTOR_MARK_TEXT = re.compile(
+    r'СИП-?[1234][Аа]?\s+\d+\s*[хx×]\s*\d+(?:[.,]\d+)?'
+    r'(?:\s*\+\s*\d+\s*[хx×]\s*\d+(?:[.,]\d+)?)*', re.I)
 _COMPONENT = r'[а-яёa-z]+[- ]?\d+(?:[-.,]\d+)*'
 _POST_DESCRIPTION = re.compile(
     r'(?P<kind>(?:(?:угловая|анкерная|промежуточная|концевая) )*)'
@@ -131,6 +139,23 @@ def _site(label, anchor, sheet=None):
 
 def _voltage(token):
     return re.sub(r'\s+', '', token).replace('.', ',')
+
+
+def _district(token):
+    token = token.strip().casefold()
+    if token.isdigit():
+        value = int(token)
+        return value if 1 <= value <= 4 else None
+    return _ROMAN_DISTRICT.get(token)
+
+
+def _canonical_mark(text):
+    value = str(text or '').casefold().replace('ё', 'е')
+    value = value.replace('ģ', '×').replace('»', '×')
+    value = re.sub(r'\s*[хx×]\s*', '×', value)
+    value = re.sub(r'\s*\+\s*', '+', value)
+    value = re.sub(r'\s+', ' ', value)
+    return value.replace('мм2', '').replace('мм²', '').strip(' ;,.')
 
 
 def _sheet(voltage, kind='ВЛ'):
@@ -627,6 +652,25 @@ def _climate(blocks, tables):
                 limit = 'Значение строки; принадлежность конкретной линии не подтверждена.'
                 yield _fact(owner,'Район по гололёду','project.ice_district',int(m[1]),None,proof,condition=limit)
                 yield _fact(owner,'Район по ветру','project.wind_district',int(m[2]),None,proof,condition=limit)
+        else:
+            # A plan note states the districts as a prose pair, not as a
+            # two-column table: «II район по ветру, II по гололеду».
+            pair = _DISTRICT_PAIR.search(label)
+            if not pair:
+                continue
+            first, second = _district(pair['a']), _district(pair['b'])
+            first_dir = 'wind' if pair['a_dir'].casefold().startswith('ветр') else 'ice'
+            second_dir = 'wind' if pair['b_dir'].casefold().startswith('ветр') else 'ice'
+            if first is None or second is None or first_dir == second_dir:
+                continue
+            values = {first_dir: first, second_dir: second}
+            limit = 'Значение строки; принадлежность конкретной линии не подтверждена.'
+            if 'ice' in values:
+                yield _fact(owner, 'Район по гололёду', 'project.ice_district',
+                            values['ice'], None, [left], condition=limit)
+            if 'wind' in values:
+                yield _fact(owner, 'Район по ветру', 'project.wind_district',
+                            values['wind'], None, [left], condition=limit)
 
 
 def _cabinet_facts(document, index):
@@ -677,6 +721,47 @@ def _assignment_work_kind(blocks, digest):
                     'project.work_kind', value, None, proof, raw=raw,
                     condition='Формулировка задания, не справочный вид объекта и не характеристика отдельной линии.',
                     withheld_reason=None if simple else 'Нет однозначного вида работ; сохранено полное чтение пункта.')
+
+
+def _repair_conductor_marks(facts, index):
+    """Replace a damaged mark only when clean readings agree on the same mark.
+
+    The damaged row stays in ``raw``; the repaired value cites both the original
+    row and the clean corroborating blocks. A second or conflicting clean form
+    leaves the fact withheld.
+    """
+    clean = {}
+    for ref, rec in index.items():
+        if rec.get('method') not in {'native_text', 'ocr'}:
+            continue
+        text = rec.get('text')
+        if not isinstance(text, str) or any(ch in text for ch in ('ģ', '»')):
+            continue
+        for match in _CONDUCTOR_MARK_TEXT.finditer(text):
+            raw = ' '.join(match.group(0).split())
+            canonical = _canonical_mark(raw)
+            if '×' not in canonical:
+                continue
+            clean.setdefault(canonical, {'raw': raw, 'refs': []})['refs'].append(ref)
+    if not clean:
+        return
+    for row in facts:
+        if row.get('role') != 'conductor.mark' or not row.get('withheld_reason'):
+            continue
+        base = _canonical_mark(row.get('value'))
+        if '×' not in base:
+            continue
+        matches = [key for key in clean if key == base or key.startswith(base + '+')]
+        if len(matches) != 1:
+            continue
+        info = clean[matches[0]]
+        note = ('Марка восстановлена по чистым чтениям; повреждённая строка '
+                'сохранена в источнике.')
+        row['value'] = info['raw']
+        row['refs'] = list(dict.fromkeys([*row['refs'], *info['refs']]))
+        row['condition'] = ' '.join(filter(None, (row.get('condition'), note)))
+        row['raw'] = row['raw'].rstrip() + '\n\n' + info['raw']
+        row.pop('withheld_reason', None)
 
 
 def extract_project_facts(document, routes, index, *, climate_tables=None) -> list[dict]:
@@ -752,4 +837,5 @@ def extract_project_facts(document, routes, index, *, climate_tables=None) -> li
                        condition='Мощность по заявке, не номинальная мощность подстанции.')])
     for key, row in facts.items():
         row['raw'] = '\n\n'.join(literals[key])
+    _repair_conductor_marks(list(facts.values()), index)
     return list(facts.values())
