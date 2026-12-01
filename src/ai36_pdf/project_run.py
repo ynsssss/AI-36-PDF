@@ -9,7 +9,7 @@ import time
 from .aisks import AISError
 from .completion_identity import completion_identity
 from .llm_batch import _digest
-from .llm_adjudication import build_packets, collect_cases
+from .llm_adjudication import build_packets, collect_cases, collect_fact_cases
 from .openrouter import OpenRouterClient, OpenRouterConfig, OpenRouterError, load_local_env
 from .pdf_extract import PDFExtractConfig, extract_pdf
 from .pipeline import PipelineError, PipelineRun, _read, _write, file_hash
@@ -352,7 +352,7 @@ def run_project(args, *, client=None):
             notes.extend(journal_notes)
             # Build review packets before later stages append corroborating
             # clauses to existing notes; that keeps one text fragment per ref.
-            adjudication = build_packets(collect_cases(notes, index))
+            note_cases = collect_cases(notes, index)
             facts, review, coverage, model_reason = _model(run,index,routes,scopes,client=client,cfg=cfg,
                 stop=latest['stopped_at'] if latest else None,replay=replay,input_id=input_id,
                 blocked=credential_error,identity=identity)
@@ -368,6 +368,7 @@ def run_project(args, *, client=None):
             from .work_grid import verified_work_rows
             local_facts = verified_work_rows(pdf, local_facts)
             local_facts, table_work = attach_model_references(local_facts, review)
+            adjudication = build_packets(note_cases + collect_fact_cases(local_facts, index))
             apparatus = _apparatus_ledger(pdf,doc,index,scopes)
             apparatus_count = sum(r['publishable'] for r in apparatus['rows'])
             materials, material_notes = _material_rows(pdf,doc,index)

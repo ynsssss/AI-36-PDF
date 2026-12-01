@@ -222,6 +222,8 @@ _INFERRED = (
 _LENGTH = re.compile(r'(\d+(?:[.,]\d+)?)\s*(км|м)\b', re.I)
 _CORE = r'\d+\s*[хx×]\s*\d+(?:[.,]\d+)?'
 _SIP = re.compile(rf'СИП-?(?:\s*[124][Аа]?)?\s*{_CORE}(?:\s*\+\s*{_CORE})*', re.I)
+_CORE_ANY = r'\d+\s*[хx×ģ»]\s*\d+(?:[.,]\d+)?'
+_SIP_ANY = re.compile(rf'СИП-?(?:\s*[124][Аа]?)?\s*{_CORE_ANY}(?:\s*\+\s*{_CORE_ANY})*', re.I)
 _MARKISH = re.compile(r'\b(?:СИП|ВЛЗ|ВЛИ)\b|мм\s*[2²]', re.I)
 
 
@@ -306,4 +308,75 @@ def collect_cases(notes, index):
         cases.append({'case_id': f'note-{number}', 'kind': kind, 'field': field,
                       'owner': owner, 'sheet': sheet, 'question': question,
                       'candidates': candidates, 'sources': sources})
+    return cases
+
+
+def _mark_key(text):
+    value = _norm(text)
+    value = re.sub(r'(?<=\d)\s*[ģ»]\s*(?=\d)', '×', value)
+    value = re.sub(r'\s*[хx×]\s*', '×', value)
+    value = re.sub(r'\s*\+\s*', '+', value)
+    value = re.sub(r'(?<=\d)[.,](?=\d)', ',', value)
+    return value.replace('мм2', '').replace('мм²', '').strip(' ;,.')
+
+
+def collect_fact_cases(facts, index):
+    """Add a case for a withheld conductor mark and its clean longer readings.
+
+    The damaged fact is a complete reading of its own row. A clean reading that
+    adds a conductor is a different mark, not a repair, so the pair is sent for
+    a relation decision instead of being merged.
+    """
+    clean = {}
+    for ref, rec in index.items():
+        if rec.get('method') not in {'native_text', 'ocr'}:
+            continue
+        text = rec.get('text')
+        if not isinstance(text, str) or any(ch in text for ch in ('ģ', '»')):
+            continue
+        for match in _SIP_ANY.finditer(text):
+            raw = ' '.join(match.group(0).split())
+            key = _mark_key(raw)
+            if '×' not in key:
+                continue
+            entry = clean.setdefault(key, {'raw': raw, 'refs': []})
+            if ref not in entry['refs']:
+                entry['refs'].append(ref)
+    cases = []
+    for fact in facts or ():
+        if fact.get('role') != 'conductor.mark' or not fact.get('withheld_reason'):
+            continue
+        base = _mark_key(fact.get('value'))
+        if '×' not in base:
+            continue
+        longer = {key: info for key, info in clean.items() if key.startswith(base + '+')}
+        if not longer:
+            continue
+        refs = list(fact.get('refs') or ())
+        candidates = [{'value': fact.get('value'), 'unit': None,
+                       'raw': fact.get('raw') or fact.get('value'),
+                       'page': _page(refs[0]) if refs else None,
+                       'refs': refs,
+                       'note': 'исходное чтение, содержит повреждённый символ'}]
+        sources = {ref: index[ref]['text'] for ref in refs
+                   if ref in index and index[ref].get('text')}
+        for info in longer.values():
+            candidates.append({'value': info['raw'], 'unit': None, 'raw': info['raw'],
+                               'page': _page(info['refs'][0]), 'refs': info['refs'],
+                               'note': 'чистое чтение, содержит дополнительный провод'})
+            for ref in info['refs']:
+                if ref in index and index[ref].get('text'):
+                    sources[ref] = index[ref]['text']
+        owner = fact.get('owner')
+        cases.append({
+            'case_id': 'fact-' + hashlib.sha256(
+                repr((fact.get('owner_id'), fact.get('value'))).encode()).hexdigest()[:12],
+            'kind': 'difference',
+            'field': 'conductor.mark',
+            'owner': owner,
+            'sheet': fact.get('sheet'),
+            'question': f'Какая марка провода относится к строке: {owner}?',
+            'candidates': candidates,
+            'sources': sources,
+        })
     return cases

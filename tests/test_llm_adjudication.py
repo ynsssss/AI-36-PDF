@@ -6,6 +6,7 @@ from ai36_pdf.llm_adjudication import (
     PacketError,
     build_packets,
     collect_cases,
+    collect_fact_cases,
     validate_decision,
 )
 
@@ -289,3 +290,44 @@ def test_collect_cases_keeps_an_explicit_duplicate_note():
     case, = collect_cases(notes, {})
     assert case['kind'] == 'duplicate'
     assert case['field'] == 'route.identity'
+
+
+def test_collect_fact_cases_pairs_a_withheld_mark_with_clean_longer_readings():
+    facts = [{
+        'role': 'conductor.mark',
+        'value': 'СИП-2 3ģ50+1 ģ54,6',
+        'raw': '14\n Провод СИП-2 3ģ50+1 ģ54,6\nм.\n295',
+        'refs': ['p13:native_text:30'],
+        'owner': 'ВЛИ-0,4кВ',
+        'owner_id': 'local:p13:conductor',
+        'sheet': 'ВЛ-0,4кВ',
+        'withheld_reason': 'В текстовом слое повреждён символ марки.'}]
+    index = {
+        'p13:native_text:30': {'method': 'native_text',
+                               'text': '14\n Провод СИП-2 3ģ50+1 ģ54,6\nм.\n295'},
+        'p14:native_text:17': {'method': 'native_text',
+                               'text': 'выполняется проводом СИП-2 3х50+1х54,6+1х16'},
+        'p28:native_text:94': {'method': 'native_text',
+                               'text': 'Подвес провода СИП-2 3х50+1х54,6+1х16мм 2РУ-0.4кВ'},
+    }
+    case, = collect_fact_cases(facts, index)
+    assert case['kind'] == 'difference'
+    assert case['field'] == 'conductor.mark'
+    assert [c['value'] for c in case['candidates']] == [
+        'СИП-2 3ģ50+1 ģ54,6', 'СИП-2 3х50+1х54,6+1х16']
+    assert case['candidates'][1]['page'] == 14
+    assert 'p28:native_text:94' in case['candidates'][1]['refs']
+    packet, = build_packets([case])
+    result = validate_decision(packet, {
+        'relation': 'refined', 'chosen': 'c2', 'value': 'СИП-2 3х50+1х54,6+1х16',
+        'evidence_refs': ['p14:native_text:17'],
+        'reason': 'Уточнение марки.', 'confidence': 'high'})
+    assert result['status'] == 'rejected'
+    assert any('Недопустимое отношение' in reason for reason in result['reasons'])
+
+
+def test_collect_fact_cases_skips_a_resolved_mark():
+    facts = [{'role': 'conductor.mark', 'value': 'СИП-3 1х50',
+              'raw': 'СИП-3 1х50', 'refs': ['p14:native_text:17'],
+              'owner': 'ВЛЗ-10кВ', 'owner_id': 'x', 'sheet': 'ВЛ-6-10кВ'}]
+    assert collect_fact_cases(facts, {}) == []
