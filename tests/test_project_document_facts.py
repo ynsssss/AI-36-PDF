@@ -89,12 +89,35 @@ def test_damaged_conductor_mark_is_repaired_by_clean_readings():
                 '2\nПровод СИП-3 1 ģ50 в 3 нитки\nм.\n655'),
         9: [_block('Строительная длина ВЛЗ-10кВ от оп.61', 10),
             _block('СИП-3 1х50', 40)],
+        10: [_block('Принятые марки проводов', 10),
+             _block('СИП-3 1х50', 40)],
     })
     mark, = [f for f in facts if f['role'] == 'conductor.mark']
     assert 'withheld_reason' not in mark
     assert mark['value'] == 'СИП-3 1х50'
     assert 'ģ' in mark['raw'] and 'СИП-3 1х50' in mark['raw']
     assert any(ref.startswith('p9:') for ref in mark['refs'])
+    assert any(ref.startswith('p10:') for ref in mark['refs'])
+
+
+def test_damaged_conductor_mark_needs_two_clean_pages():
+    facts = _extract({
+        3: _tep('1\nПровод СИП-3 1 ģ50\nм.\n655'),
+        9: [_block('СИП-3 1х50', 10)],
+    })
+    mark, = [f for f in facts if f['role'] == 'conductor.mark']
+    assert mark.get('withheld_reason')
+
+
+def test_damaged_conductor_mark_ignores_longer_clean_form():
+    # The clean form adds a conductor. Resolving the glyph must not add it.
+    facts = _extract({
+        3: _tep('1\nПровод СИП-3 1 ģ50\nм.\n655'),
+        9: [_block('СИП-3 1х50+1х16', 10)],
+        10: [_block('СИП-3 1х50+1х16', 40)],
+    })
+    mark, = [f for f in facts if f['role'] == 'conductor.mark']
+    assert mark.get('withheld_reason')
 
 
 def test_damaged_conductor_mark_stays_withheld_without_clean_reading():

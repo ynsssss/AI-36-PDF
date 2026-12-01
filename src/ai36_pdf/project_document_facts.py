@@ -151,9 +151,12 @@ def _district(token):
 
 def _canonical_mark(text):
     value = str(text or '').casefold().replace('ё', 'е')
-    value = value.replace('ģ', '×').replace('»', '×')
+    # The damaged glyph is multiplication only between two digits. A glyph
+    # anywhere else is not repaired and cannot create a match.
+    value = re.sub(r'(?<=\d)\s*[ģ»]\s*(?=\d)', '×', value)
     value = re.sub(r'\s*[хx×]\s*', '×', value)
     value = re.sub(r'\s*\+\s*', '+', value)
+    value = re.sub(r'(?<=\d)[.,](?=\d)', ',', value)
     value = re.sub(r'\s+', ' ', value)
     return value.replace('мм2', '').replace('мм²', '').strip(' ;,.')
 
@@ -724,11 +727,15 @@ def _assignment_work_kind(blocks, digest):
 
 
 def _repair_conductor_marks(facts, index):
-    """Replace a damaged mark only when clean readings agree on the same mark.
+    """Resolve a damaged multiplication glyph only from identical clean readings.
+
+    The published value must be letter-for-letter equal to the damaged value;
+    only the multiplication glyph changes. A clean form that adds or removes a
+    conductor (for example ``+1х16``) is a different reading and never authorizes
+    a repair. At least two clean readings on different pages must agree.
 
     The damaged row stays in ``raw``; the repaired value cites both the original
-    row and the clean corroborating blocks. A second or conflicting clean form
-    leaves the fact withheld.
+    row and the clean corroborating blocks. Otherwise the fact stays withheld.
     """
     clean = {}
     for ref, rec in index.items():
@@ -742,7 +749,9 @@ def _repair_conductor_marks(facts, index):
             canonical = _canonical_mark(raw)
             if '×' not in canonical:
                 continue
-            clean.setdefault(canonical, {'raw': raw, 'refs': []})['refs'].append(ref)
+            entry = clean.setdefault(canonical, {'raw': raw, 'refs': []})
+            if ref not in entry['refs']:
+                entry['refs'].append(ref)
     if not clean:
         return
     for row in facts:
@@ -751,10 +760,11 @@ def _repair_conductor_marks(facts, index):
         base = _canonical_mark(row.get('value'))
         if '×' not in base:
             continue
-        matches = [key for key in clean if key == base or key.startswith(base + '+')]
-        if len(matches) != 1:
+        info = clean.get(base)
+        if info is None:
             continue
-        info = clean[matches[0]]
+        if len({ref.split(':')[0] for ref in info['refs']}) < 2:
+            continue
         note = ('Марка восстановлена по чистым чтениям; повреждённая строка '
                 'сохранена в источнике.')
         row['value'] = info['raw']
