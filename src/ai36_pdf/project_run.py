@@ -362,8 +362,11 @@ def run_project(args, *, client=None):
                     route['readings'].setdefault(fact['field'], []).append(fact)
             attach_dedicated_marks(routes, index, notes)
             attach_wire_extents(pdf, index, routes, notes)
+            from .form_tables import collect_forms
             from .project_document_facts import extract_project_facts
-            local_facts = extract_project_facts(doc,routes,index,climate_tables=numbered_climate_tables(pdf,doc,index))
+            forms = collect_forms(pdf, raster=bool(getattr(args, 'table_cells_raster', False)))
+            local_facts = extract_project_facts(doc,routes,index,climate_tables=numbered_climate_tables(pdf,doc,index),
+                                                forms=forms)
             from .table_work_quantities import attach_model_references
             from .work_grid import verified_work_rows
             local_facts = verified_work_rows(pdf, local_facts)
@@ -383,6 +386,9 @@ def run_project(args, *, client=None):
                 'page_count':page_count,'page_channels':scopes,'unprocessed_pages':missing,'unfinished_stages':unprocessed,
                 'model_batches':coverage,'model_reason':model_reason,'llm':identity,'locally_extracted_facts':len(local_facts),
                 'adjudication_packets':len(adjudication),
+                'table_cells_facts':sum(1 for f in local_facts if f.get('cells')),
+                'table_cells_evidence':sum(len(f.get('cells') or ()) for f in local_facts),
+                'table_cells_review':sum(len(f.get('cell_review') or ()) for f in local_facts),
                 'table_work_facts':table_work['facts'],'table_work_model_refs':table_work['matched_model_refs'],
                 'table_work_rejected_owners':len(table_work['rejected_owners']),
                 'accepted_model_candidates':len(facts),'material_positions':len(materials),'routes':len(routes),

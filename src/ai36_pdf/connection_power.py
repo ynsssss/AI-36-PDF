@@ -1,7 +1,7 @@
 """Contract-scoped readings of requested active power; never an asset rating."""
 import re
 
-_ID = r'\d{4}/[А-ЯЁ]+/[А-ЯЁ]?\d+'
+_ID = r'\d{4}(?:/[А-ЯЁ0-9]+)+'
 _NUM = r'[0-9]+(?:[.,][0-9]+)?'
 _BULLET = {'§', '▪', '•'}
 _ITEM = re.compile(r'\d+[.)]')

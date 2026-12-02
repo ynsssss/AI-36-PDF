@@ -930,6 +930,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument('--no-review-workbook', action='store_true', help='omit auxiliary review workbook')
     run.add_argument('--refine-regions')
     run.add_argument('--ocr-cache', help='reuse complete OCR only after matching downloaded/local PDF SHA-256')
+    run.add_argument('--table-cells-raster', action='store_true',
+                     help='also read scanned ruled grids as cell evidence; costs seconds per scanned page')
     run.add_argument('--project-replay-from', help='offline project replay from a hash-verified project run directory')
     run.add_argument('--llm-provider', choices=('openrouter',),
                      help='explicit live route; OpenRouter only, no silent fallback')

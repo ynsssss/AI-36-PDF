@@ -88,3 +88,34 @@ def test_contract_scope_and_conflict_in_workbook(tmp_path, case):
             assert not fs and not rows
     finally:
         w.close()
+
+
+def test_four_segment_contract_id(tmp_path):
+    """A contract number may carry a fourth segment (branch/number/suffix)."""
+    key = '2026/ПрЭС/26253/Т88'
+    lines = ['Задание на проектирование объекта', '1.', 'Основание для проектирования',
+             'Договор ТП №' + key + ', заявитель — собственник участка.',
+             '2.', 'Вид работ:', 'Капитальное строительство', '6.', '§',
+             'Основные технико-экономические показатели объекта:', '§',
+             'Максимальная мощность 15,0 кВт, уровень напряжения 0,38 кВ;',
+             '8.', 'Особые условия:']
+    pdf = tmp_path / 'source.pdf'
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        font = pymupdf.Font('helv').buffer
+        page.insert_font(fontname='Body', fontbuffer=font)
+        for i, line in enumerate(lines):
+            page.insert_text((25, 45 + 22 * i), line, fontname='Body', fontsize=10)
+        page = doc.new_page()
+        page.insert_font(fontname='Body', fontbuffer=font)
+        page.insert_text((25, 45), 'Итоговая запрашиваемая к присоединению мощность: 15,0 кВт',
+                         fontname='Body', fontsize=10)
+        page.insert_text((25, 80), 'Договор № ' + key, fontname='Body', fontsize=10)
+        doc.save(pdf)
+    w, a = run(pdf, tmp_path / 'book')
+    try:
+        f, = [f for f in a['project_facts'] if f['role'] == ROLE]
+        assert f['value'] == 15.0
+        assert key in f['owner']
+    finally:
+        w.close()

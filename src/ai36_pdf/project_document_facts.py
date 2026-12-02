@@ -59,13 +59,15 @@ _POST_DESCRIPTION = re.compile(
 # cells (position, name, unit, quantity) agree; totals, materials and composite
 # units are outside this bounded contract.
 _VOR_TITLE = re.compile(
-    r'^(?:\d+\s*)?ведомость\s+объ[её]мов\s+работ(?:\s*\((?:начало|окончание)\))?$', re.I)
+    r'^(?:\d+\s*)?ведомость\s+объ[её]мов\s+работ'
+    r'(?:\s*\((?:начало|продолжение|окончание)\))?$', re.I)
 _VOR_HEADER = ('№', 'п/п', 'наименование', 'ед', 'изм', 'количество', 'примечания')
 _VOR_SECTION = re.compile(
     r'^(?P<kind>(?:строительн\w*|монтажн\w*|пусконаладочн\w*|ремонтн\w*|'
     r'строительно-монтажн\w*))\s+работы(?:\s+(?P<object>.+))?$', re.I)
-_VOR_UNITS = {'шт': 'шт', 'м': 'м', 'км': 'км', 'компл': 'компл', 'ед': 'ед',
-              'м2': 'м2', 'м3': 'м3', 'т': 'т', 'кг': 'кг', 'упак': 'упак'}
+_VOR_UNITS = {'шт': 'шт', 'м': 'м', 'км': 'км', 'компл': 'компл', 'комп': 'компл',
+              'ед': 'ед', 'м2': 'м2', 'м3': 'м3', 'куб.м': 'м3', 'т': 'т',
+              'кг': 'кг', 'упак': 'упак'}
 
 
 def _explicit_support_attributes(match):
@@ -549,15 +551,34 @@ def _vor_facts(blocks, index):
     readings stay visible but withhold the numeric value.
     """
     for title, header, body in _vor_tables(blocks):
-        section = None
-        section_block = None
+        ordered = sorted(body, key=lambda b: (b.box[1], b.box[0], b.ref))
+        has_section = any(_VOR_SECTION.fullmatch(b.text) for b in ordered)
+        if has_section:
+            section = None
+            section_block = None
+            section_from_title = False
+        else:
+            # A continuation sheet of the same form has no repeated section
+            # line.  Only a table that opens directly with a data row may use
+            # its own title as the scope; an unrecognized leading header (for
+            # example "Материалы") or any material/equipment heading keeps the
+            # table outside the contract.
+            first = next((i for i, b in enumerate(ordered)
+                          if _vor_row(b, title.text) is not None), None)
+            leading = ordered[:first] if first is not None else ordered
+            if (first is None or any(not _vor_row(b, title.text) for b in leading)
+                    or any(not re.fullmatch(r'\d+[.)]?', b.lines[0].strip())
+                           and _vor_nonwork(b.text, '') for b in ordered)):
+                continue
+            section = title.text
+            section_block = title
+            section_from_title = True
         entries = []
-        for block in sorted(body, key=lambda b: (b.box[1], b.box[0], b.ref)):
+        for block in ordered:
             if _VOR_SECTION.fullmatch(block.text):
                 section = block.text
                 section_block = block
-                continue
-            if section is None:
+                section_from_title = False
                 continue
             row = _vor_row(block, section)
             if row is None:
@@ -566,7 +587,8 @@ def _vor_facts(blocks, index):
                     and section_block.indexed and block.indexed):
                 continue
             position, name, value, unit = row
-            entries.append((position, name, value, unit, block, section, section_block))
+            entries.append((position, name, value, unit, block, section, section_block,
+                            section_from_title))
         groups = {}
         for entry in entries:
             key = (re.sub(r'\s+', ' ', entry[5]).strip().casefold(), entry[0],
@@ -576,19 +598,25 @@ def _vor_facts(blocks, index):
             position, name = rows[0][0], rows[0][1]
             section = rows[0][5]
             section_block = rows[0][6]
+            from_title = rows[0][7]
             distinct = {(row[2], row[3]) for row in rows}
             refs = [title.ref, header.ref, section_block.ref]
             refs.extend(row[4].ref for row in rows)
             refs = list(dict.fromkeys(refs))
             if not all(ref in index for ref in refs):
                 continue
-            label = f'Ведомость объёмов работ — {section} — поз. {position}'
+            label = (f'{section} — поз. {position}' if from_title else
+                     f'Ведомость объёмов работ — {section} — поз. {position}')
             owner_id = f'local:vor:{header.ref}:{_vor_slug(section)}:{position}:{_vor_slug(name)}'
             proof = {'title_ref': title.ref, 'header_ref': header.ref, 'section_ref': section_block.ref,
+                     'section_from_title': from_title,
                      'row_refs': [row[4].ref for row in rows],
                      'columns': ['position', 'name', 'unit', 'quantity'],
                      'title': title.text, 'section': section, 'position': position, 'name': name,
                      'header_box': list(header.box), 'row_box': list(rows[0][4].box)}
+            condition = 'Строка ведомости объёмов работ; не итог и не материал/оборудование.'
+            if from_title:
+                condition += ' Раздел в таблице не указан; принадлежность определена заголовком ведомости.'
             raw = '\n\n'.join(row[4].raw for row in rows)
             if len(distinct) > 1:
                 yield {'owner': label, 'owner_id': owner_id, 'sheet': None, 'field': name,
@@ -603,8 +631,102 @@ def _vor_facts(blocks, index):
                 yield {'owner': label, 'owner_id': owner_id, 'sheet': None, 'field': name,
                        'role': 'work.table_quantity', 'value': value, 'unit': unit,
                        'raw': raw, 'refs': refs,
-                       'condition': 'Строка ведомости объёмов работ; не итог и не материал/оборудование.',
+                       'condition': condition,
                        'proof': proof}
+
+
+def _plate_facts(document, index, forms):
+    """Return one typed fact per proven poster-request row.
+
+    A row is published only when every drawn cell of that row is also a whole
+    line of an indexed text block on the same page.  The cells themselves add
+    the precise locator later through ``attach_cell_evidence``; they never
+    create the fact on their own.  A scanned row below 0.6 confidence is kept
+    as a refused fact, not as a number.
+    """
+    from .form_tables import REVIEW_CONFIDENCE, _norm, plate_rows
+
+    def overlap(first, second):
+        return (min(first[2], second[2]) > max(first[0], second[0])
+                and min(first[3], second[3]) > max(first[1], second[1]))
+
+    # A cell can only be cited if its line exists in an indexed block that also
+    # covers the cell.  OCR boxes are in render pixels; cells are in PDF points.
+    blocks_by_page = {}
+    for page in document['pages']:
+        dpi = float((page.get('render') or {}).get('dpi') or 0)
+        found = []
+        for method in ('native_text', 'ocr'):
+            for block in _blocks(page, method, index):
+                if not block.indexed:
+                    continue
+                box = tuple(block.box)
+                if method == 'ocr':
+                    if dpi <= 0:
+                        continue
+                    box = tuple(value * 72.0 / dpi for value in box)
+                found.append((block, box, {_norm(line) for line in block.lines}))
+        blocks_by_page[page['page']] = found
+
+    for form, row_index, name, value, confidence, _ in plate_rows(forms):
+        row = form.rows[row_index - 1] if row_index - 1 < len(form.rows) else []
+        cells = [cell for cell in row if cell]
+        if not cells:
+            continue
+        qty_column = form.columns.get('qty')
+        blocks = []
+        rejected = False
+        for column, cell in enumerate(row):
+            if not cell:
+                continue
+            found = [(block, box) for block, box, lines
+                     in blocks_by_page.get(form.page, ())
+                     if _norm(cell['text']) in lines and overlap(box, cell['box'])]
+            if not found:
+                # A vector row is exact and every cell must be in the text
+                # layer.  On a scan the grid is the reader, so only the
+                # quantity cell needs an independent text-layer sighting.
+                if form.source == 'vector' or column == qty_column:
+                    rejected = True
+                    break
+                continue
+            for block, _ in found:
+                if block not in blocks:
+                    blocks.append(block)
+        if rejected or not blocks:
+            continue
+        weak = (form.source != 'vector'
+                and (confidence is None or confidence < REVIEW_CONFIDENCE))
+        row_fact = {
+            'owner': 'Заявка на плакаты безопасности',
+            'owner_id': f'local:poster:{form.table_id}:{row_index}:{_vor_slug(name)}',
+            'sheet': None,
+            'field': name,
+            'role': 'poster.count',
+            'value': None if weak else value,
+            'unit': 'шт',
+            'raw': '\n'.join(cell['text'] for cell in cells),
+            'refs': list(dict.fromkeys(block.ref for block in blocks)),
+            'condition': (
+                'Строка заявки на плакаты; прочитана по ячейкам нарисованной '
+                'таблицы; количество плакатов, не опор и не аппаратов.'
+                if form.source != 'vector' else
+                'Строка заявки на плакаты; количество плакатов, не опор и не аппаратов.'),
+            'proof': {
+                'table_id': form.table_id,
+                'source': form.source,
+                'row': row_index,
+                'caption': form.caption,
+                'columns': ['name', 'qty'],
+                'name': name,
+                'value': value,
+                'cells': [form.cell_ref(row_index, column)
+                          for column, cell in enumerate(row) if cell],
+            },
+        }
+        if weak:
+            row_fact['withheld_reason'] = 'Ячейка таблицы ниже 0.6 — значение не выбрано.'
+        yield row_fact
 
 
 def _climate(blocks, tables):
@@ -774,7 +896,7 @@ def _repair_conductor_marks(facts, index):
         row.pop('withheld_reason', None)
 
 
-def extract_project_facts(document, routes, index, *, climate_tables=None) -> list[dict]:
+def extract_project_facts(document, routes, index, *, climate_tables=None, forms=None) -> list[dict]:
     """Return document-local, source-cited facts from the given prepared pages.
 
     Native and OCR geometry are processed independently. Agreeing values merge
@@ -833,6 +955,8 @@ def extract_project_facts(document, routes, index, *, climate_tables=None) -> li
                 readings = [dict(r, owner_id=f'local:unassigned:{kind}', unassigned=True) for r in readings if r]
         add(readings)
     add(_cabinet_facts(document, index))
+    if forms:
+        add(_plate_facts(document, index, forms))
     add(assignment_readings)
     # The maximum in an assignment and the explicit requested total refer to
     # the same connection only under the same literal contract identifier.
@@ -848,4 +972,7 @@ def extract_project_facts(document, routes, index, *, climate_tables=None) -> li
     for key, row in facts.items():
         row['raw'] = '\n\n'.join(literals[key])
     _repair_conductor_marks(list(facts.values()), index)
+    if forms:
+        from .form_tables import attach_cell_evidence
+        attach_cell_evidence(facts.values(), forms)
     return list(facts.values())

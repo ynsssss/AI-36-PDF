@@ -390,8 +390,13 @@ def project_book(args, *, automatic=None):
             raw = part['raw']
             if len(raw) > 12000:
                 raw = raw[:12000] + '… Полное чтение в журнале проекта.'
+            source = pages(part['refs'])
+            if part.get('cells'):
+                source += '; ячейки: ' + ', '.join(c['ref'] for c in part['cells'][:6])
+            if part.get('cell_review'):
+                state += '; ячейка таблицы ниже 0.6 — не использована'
             extra.append([part['owner'],part['field'],None if withheld or conflict or part.get('unassigned') else part['value'],part.get('unit'),raw,
-                          part.get('sheet'),pages(part['refs']),'; '.join(filter(None, (state, part.get('condition'))))])
+                          part.get('sheet'),source,'; '.join(filter(None, (state, part.get('condition'))))])
         materials.extend([[m['scope'],m['category'],m['mark'],m['quantity'],m['unit'],pages(m['refs']),m['basis'],m.get('link')]
                           for m in automatic.get('materials', [])])
         for item in automatic.get('model_review', []):
