@@ -20,19 +20,20 @@
   var coverageText = document.getElementById("coverage-text");
   var pageJump = document.getElementById("page-jump");
   var zoomFit = document.getElementById("zoom-fit");
-  var confidenceBtn = document.getElementById("toggle-confidence");
+  var confidenceToggle = document.getElementById("opt-confidence");
   var lensLegend = document.getElementById("lens-legend");
   var paneBar = document.getElementById("panebar");
   var paneThumb = document.getElementById("panethumb");
 
-  var ORDER = ["route", "installation", "fact", "material", "apparatus",
-               "note", "packet", "unseen", "write"];
+  var ORDER = ["table", "tableframe", "route", "installation", "fact", "material",
+               "apparatus", "note", "packet", "unseen", "write"];
 
   /* Chips read as one legend: what was found, what was refused, what was
      written. The same grouping answers "why are there eight kinds?" without a
      glossary. */
   var CHIP_SECTIONS = [
     { title: "Найдено", kinds: ["route", "installation", "fact", "material", "apparatus"] },
+    { title: "Разметка", kinds: ["table", "tableframe"] },
     { title: "Отклонено", kinds: ["note", "unseen"] },
     { title: "На проверку", kinds: ["packet"] },
     { title: "Записано", kinds: ["write"] },
@@ -49,6 +50,7 @@
   var itemById = new Map();
   var boxesByRef = new Map();
   var nodeByRef = new Map();  // ref -> rendered box nodes, claimed or not
+  var cellsByItem = new Map(); // fact card id -> rendered cell-proof nodes
   var blockData = new Map();  // ref -> box/block payload, including raw text
   var allBlocks = [];         // flat index for the block lists and search
   var refMeta = new Map();    // ref -> { page, method } from the page payload
@@ -326,6 +328,11 @@
     return "";
   }
 
+  function channelClass(block) {
+    if (block.kind === "table" || block.kind === "tableframe") return "";
+    return block.method === "ocr" ? " m-ocr" : " m-native";
+  }
+
   function confLabel(score) {
     if (score == null) return "";
     var pct = score * 100;
@@ -338,12 +345,15 @@
       page.boxes.forEach(function (box) {
         indexBlock(page, box, box.kind !== "unseen");
       });
-      (page.blocks || []).forEach(function (block) { indexBlock(page, block, false); });
+      var unclaimedBlocks = (page.blocks || []).filter(function (block) {
+        return !block.claimed;
+      });
+      unclaimedBlocks.forEach(function (block) { indexBlock(page, block, false); });
 
-      var total = page.boxes.length + (page.blocks || []).length;
+      var total = page.boxes.length + unclaimedBlocks.length;
       var used = page.boxes.filter(function (box) { return box.kind !== "unseen"; }).length;
       var audit = page.boxes.filter(function (box) { return box.kind === "unseen"; }).length +
-        (page.blocks || []).filter(function (block) {
+        unclaimedBlocks.filter(function (block) {
           return TRIGGER.test(block.text || "");
         }).length;
 
@@ -364,14 +374,66 @@
       var img = el("img");
       img.loading = "lazy";
       img.decoding = "async";
+      /* Reserve the page's aspect ratio before the lazy image loads, otherwise
+         pages above the viewport change height mid-scroll and a zoom anchor
+         cannot be computed reliably. */
+      if (page.px && page.px.length === 2) {
+        img.width = page.px[0];
+        img.height = page.px[1];
+      }
       img.src = page.img;
       img.alt = "страница " + page.page;
       sheet.appendChild(img);
 
+      if (page.tableGrids && page.tableGrids.length) {
+        var grids = el("div", "ov grid-layer");
+        page.tableGrids.forEach(function (grid) {
+          grid.cells.forEach(function (cell, index) {
+            var node = el("span", "grid-cell" + (grid.sheet_frame ? " frame" : ""));
+            node.style.left = cell.x + "%";
+            node.style.top = cell.y + "%";
+            node.style.width = cell.w + "%";
+            node.style.height = cell.h + "%";
+            node.title = grid.table_id + " · cell " + (index + 1) +
+              (grid.sheet_frame ? " · sheet frame" : "");
+            grids.appendChild(node);
+          });
+        });
+        sheet.appendChild(grids);
+      }
+
+      /* Text blocks are the base layer: every extracted block is drawn here,
+         used or not. Evidence boxes are an overlay above it. */
+      if (page.blocks && page.blocks.length) {
+        var plain = el("div", "ov");
+        page.blocks.forEach(function (block) {
+          var node = el("span", "box block" +
+            (block.claimed ? " claimed" : "") +
+            (block.method === "ocr" ? " ocr" : "") + channelClass(block) + confClass(block));
+          node.style.left = block.x + "%";
+          node.style.top = block.y + "%";
+          node.style.width = block.w + "%";
+          node.style.height = block.h + "%";
+          node.title = block.ref;
+          plain.appendChild(node);
+          if (!nodeByRef.has(block.ref)) nodeByRef.set(block.ref, []);
+          nodeByRef.get(block.ref).push(node);
+        });
+        sheet.appendChild(plain);
+      }
+
       var overlay = el("div", "ov");
-      page.boxes.forEach(function (box) {
+      /* Table outlines span the whole grid. Draw them first so ordinary
+         evidence boxes inside the grid stay on top and remain clickable. */
+      var pageBoxes = page.boxes.slice().sort(function (a, b) {
+        function layer(box) {
+          return box.kind === "table" || box.kind === "tableframe" ? 0 : 1;
+        }
+        return layer(a) - layer(b);
+      });
+      pageBoxes.forEach(function (box) {
         var node = el("span", "box k-" + box.kind +
-          (box.method === "ocr" ? " ocr" : "") + confClass(box));
+          (box.method === "ocr" ? " ocr" : "") + channelClass(box) + confClass(box));
         node.style.left = box.x + "%";
         node.style.top = box.y + "%";
         node.style.width = box.w + "%";
@@ -389,21 +451,34 @@
       });
       sheet.appendChild(overlay);
 
-      if (page.blocks && page.blocks.length) {
-        var plain = el("div", "ov");
-        page.blocks.forEach(function (block) {
-          var node = el("span", "box block" +
-            (block.method === "ocr" ? " ocr" : "") + confClass(block));
-          node.style.left = block.x + "%";
-          node.style.top = block.y + "%";
-          node.style.width = block.w + "%";
-          node.style.height = block.h + "%";
-          node.title = block.ref;
-          plain.appendChild(node);
-          if (!nodeByRef.has(block.ref)) nodeByRef.set(block.ref, []);
-          nodeByRef.get(block.ref).push(node);
+      /* Fact cells: the exact grid cells that produced a value. A separate
+         layer from block evidence, so a low-confidence cell stays visible as
+         review and never looks like a confirmed reading. */
+      if (page.cells && page.cells.length) {
+        var proof = el("div", "ov cell-layer");
+        page.cells.forEach(function (cell) {
+          var node = el("span", "cell-proof" + (cell.review ? " review" : ""));
+          node.style.left = cell.x + "%";
+          node.style.top = cell.y + "%";
+          node.style.width = cell.w + "%";
+          node.style.height = cell.h + "%";
+          var parts = cell.labels.slice(0, 3).join("; ");
+          if (cell.labels.length > 3) parts += "; …";
+          node.title = "ячейка: " + cell.text +
+            (cell.conf == null ? " · точное чтение" : " · уверенность " + cell.conf) +
+            (cell.review ? " · НЕ ПОДТВЕРЖДЕНО, только проверка" : "") +
+            " · " + parts + " · " + cell.ref;
+          if (cell.card) {
+            node.addEventListener("click", function (event) {
+              event.stopPropagation();
+              showCellFact(cell);
+            });
+            if (!cellsByItem.has(cell.card)) cellsByItem.set(cell.card, []);
+            cellsByItem.get(cell.card).push(node);
+          }
+          proof.appendChild(node);
         });
-        sheet.appendChild(plain);
+        sheet.appendChild(proof);
       }
 
       var order = [];
@@ -849,6 +924,12 @@
       current.push(node);
       if (!page) page = node.closest(".page");
     });
+    /* The fact card also owns its grid cells; show them with its blocks. */
+    (cellsByItem.get(entry.id) || []).forEach(function (node) {
+      node.classList.add("on");
+      current.push(node);
+      if (!page) page = node.closest(".page");
+    });
     pagesEl.classList.add("focusing");
     if (page) {
       page.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -912,14 +993,85 @@
     window.setTimeout(clearFocus, 2600);
   }
 
+  /* A cell belongs to one fact card, not to every card that cites the block.
+     Open that card and flash only its cells. */
+  function showCellFact(cell) {
+    var card = document.getElementById("item-" + cell.card);
+    if (!card) return;
+    clearFocus();
+    (cellsByItem.get(cell.card) || []).forEach(function (node) {
+      node.classList.add("on");
+      current.push(node);
+    });
+    pagesEl.classList.add("focusing");
+    var group = card.closest("details.group");
+    if (group) group.open = true;
+    card.open = true;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.classList.remove("flash");
+    void card.offsetWidth;
+    card.classList.add("flash");
+    window.setTimeout(function () { card.classList.remove("flash"); }, 1800);
+    window.setTimeout(clearFocus, 2600);
+  }
+
   /* --------------------------------------------------------------- zoom */
 
+  /* The page strip scrolls itself on wide screens, but below 1100px the whole
+     document scrolls instead.  Anchoring must follow whichever is active, or
+     a zoom that crosses the breakpoint lands on a different page. */
+  function scrollRoot() {
+    if (pagesEl.scrollHeight > pagesEl.clientHeight + 2) {
+      return { win: false, scroll: pagesEl.scrollTop,
+               top: pagesEl.getBoundingClientRect().top };
+    }
+    return { win: true, scroll: window.pageYOffset || 0, top: 0 };
+  }
+
   function applyZoom() {
+    /* Resizing pages changes their heights, so the content under the viewport
+       top would otherwise slide.  Record the page and the point inside it that
+       sit there, then move the active scroller by exactly the distance that
+       point moved.  A delta works whichever element scrolls, including when a
+       browser-zoom resize flips between the page pane and the window. */
+    var before = scrollRoot();
+    var pages = Array.prototype.slice.call(pagesEl.querySelectorAll(".page"));
+    var anchor = null;
+    pages.forEach(function (page) {
+      if (anchor) return;
+      var rect = page.getBoundingClientRect();
+      if (rect.bottom <= before.top) return;
+      anchor = {
+        el: page,
+        fraction: Math.max(0, Math.min(1, (before.top - rect.top) / Math.max(rect.height, 1))),
+        rect: rect,
+      };
+    });
+
     var base = pagesEl.clientWidth || 800;
     var width = Math.round(base * zoom);
-    Array.prototype.forEach.call(pagesEl.querySelectorAll(".page"), function (page) {
+    pages.forEach(function (page) {
       page.style.width = width + "px";
     });
+
+    if (anchor) {
+      var after = scrollRoot();
+      var rect = anchor.el.getBoundingClientRect();
+      var shift = (rect.top - anchor.rect.top)
+        + anchor.fraction * (rect.height - anchor.rect.height);
+      var start = after.win ? (window.pageYOffset || 0) : pagesEl.scrollTop;
+      var target = Math.max(0, start + shift);
+      var setScroll = function () {
+        if (after.win) {
+          window.scrollTo(0, target);
+        } else {
+          pagesEl.scrollTop = target;
+        }
+      };
+      setScroll();
+      /* Re-assert after the browser settles any layout pass of its own. */
+      if (window.requestAnimationFrame) window.requestAnimationFrame(setScroll);
+    }
     if (zoomFit) {
       zoomFit.textContent = Math.round(zoom * 100) + "%";
       zoomFit.classList.toggle("off", zoom !== 1);
@@ -1180,42 +1332,94 @@
   /* ----------------------------------------------------------- confidence */
 
   function wireConfidence() {
-    if (!confidenceBtn) return;
+    var row = document.getElementById("row-confidence");
+    if (!confidenceToggle) return;
     var low = allBlocks.filter(function (block) {
       return block.method === "ocr" && block.score != null && block.score < CONF_LOW;
     }).length;
     if (!low) {
-      confidenceBtn.hidden = true;
+      if (row) row.hidden = true;
       return;
     }
-    confidenceBtn.title = "highlight low-confidence OCR blocks: " + low +
+    confidenceToggle.title = "highlight low-confidence OCR blocks: " + low +
       " below 30%, amber 30–60%";
-    confidenceBtn.addEventListener("click", function () {
-      var on = document.body.classList.toggle("lens-conf");
-      confidenceBtn.classList.toggle("on", on);
+    confidenceToggle.addEventListener("change", function () {
+      var on = confidenceToggle.checked;
+      document.body.classList.toggle("lens-conf", on);
       if (lensLegend) lensLegend.hidden = !on;
-      if (on && !pagesEl.classList.contains("show-blocks")) {
-        pagesEl.classList.add("show-blocks");
-        blocksBtn.classList.add("on");
-        blocksBtn.textContent = "hide blocks";
+      if (on && blocksToggle && !blocksToggle.checked) {
+        blocksToggle.checked = true;
+        syncBlocks();
       }
     });
   }
 
-  var blocksBtn = document.getElementById("toggle-blocks");
-  blocksBtn.addEventListener("click", function () {
-    var on = pagesEl.classList.toggle("show-blocks");
-    blocksBtn.classList.toggle("on", on);
-    blocksBtn.textContent = on ? "hide blocks" : "all blocks";
-  });
+  var blocksToggle = document.getElementById("opt-blocks");
+  var evidenceToggle = document.getElementById("opt-evidence");
+  var nativeToggle = document.getElementById("opt-native");
+  var ocrToggle = document.getElementById("opt-ocr");
+  var orderToggle = document.getElementById("opt-order");
+  var tablesToggle = document.getElementById("opt-tables");
+  var framesToggle = document.getElementById("opt-frames");
+  var cellsToggle = document.getElementById("opt-cells");
+  var cellLegend = document.getElementById("cell-legend");
+  if (cellLegend && data.cellEvidence) cellLegend.hidden = false;
 
-  var orderBtn = document.getElementById("toggle-order");
-  orderBtn.addEventListener("click", function () {
-    var on = pagesEl.classList.toggle("show-order");
-    orderBtn.classList.toggle("on", on);
-    orderBtn.textContent = on ? "hide order" : "order";
-    pop.hidden = true;
-  });
+  function syncBlocks() {
+    pagesEl.classList.toggle("show-blocks", !!(blocksToggle && blocksToggle.checked));
+  }
+  function syncEvidence() {
+    if (evidenceToggle) pagesEl.classList.toggle("hide-evidence", !evidenceToggle.checked);
+  }
+  function syncNative() {
+    if (nativeToggle) pagesEl.classList.toggle("hide-native", !nativeToggle.checked);
+  }
+  function syncOcr() {
+    if (ocrToggle) pagesEl.classList.toggle("hide-ocr", !ocrToggle.checked);
+  }
+  function syncOrder() {
+    pagesEl.classList.toggle("show-order", !!(orderToggle && orderToggle.checked));
+  }
+  function syncTables() {
+    if (tablesToggle) pagesEl.classList.toggle("hide-tables", !tablesToggle.checked);
+    syncGrids();
+  }
+  function syncFrames() {
+    if (framesToggle) pagesEl.classList.toggle("hide-frames", !framesToggle.checked);
+    syncGrids();
+  }
+  function syncCells() {
+    if (cellsToggle) pagesEl.classList.toggle("hide-cells", !cellsToggle.checked);
+  }
+  function syncGrids() {
+    var tablesOn = !tablesToggle || tablesToggle.checked;
+    var framesOn = !framesToggle || framesToggle.checked;
+    pagesEl.classList.toggle("show-grids", tablesOn || framesOn);
+  }
+
+  if (blocksToggle) blocksToggle.addEventListener("change", syncBlocks);
+  if (evidenceToggle) evidenceToggle.addEventListener("change", syncEvidence);
+  if (nativeToggle) nativeToggle.addEventListener("change", syncNative);
+  if (ocrToggle) ocrToggle.addEventListener("change", syncOcr);
+  if (orderToggle) {
+    orderToggle.addEventListener("change", function () {
+      syncOrder();
+      pop.hidden = true;
+    });
+  }
+  if (tablesToggle) tablesToggle.addEventListener("change", syncTables);
+  if (framesToggle) framesToggle.addEventListener("change", syncFrames);
+  if (cellsToggle) cellsToggle.addEventListener("change", syncCells);
+
+  var layoutMenu = document.getElementById("layout-menu");
+  if (layoutMenu) {
+    document.addEventListener("click", function (event) {
+      if (layoutMenu.open && !layoutMenu.contains(event.target)) layoutMenu.open = false;
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") layoutMenu.open = false;
+    });
+  }
 
   popClose.addEventListener("click", function () { pop.hidden = true; });
   popCard.addEventListener("click", function () {
@@ -1279,6 +1483,41 @@
   /* --------------------------------------------------------------- boot */
 
   renderPages();
+  var hasTables = (data.pages || []).some(function (page) {
+    return (page.tableGrids || []).some(function (grid) { return !grid.sheet_frame; });
+  });
+  var hasFrames = (data.pages || []).some(function (page) {
+    return (page.tableGrids || []).some(function (grid) { return grid.sheet_frame; });
+  });
+  var hasNative = allBlocks.some(function (block) { return block.method !== "ocr"; });
+  var hasOcr = allBlocks.some(function (block) { return block.method === "ocr"; });
+  var rowTables = document.getElementById("row-tables");
+  var rowFrames = document.getElementById("row-frames");
+  var rowNative = document.getElementById("row-native");
+  var rowOcr = document.getElementById("row-ocr");
+  if (!hasTables) {
+    if (rowTables) rowTables.hidden = true;
+    if (tablesToggle) tablesToggle.checked = false;
+  }
+  if (!hasFrames) {
+    if (rowFrames) rowFrames.hidden = true;
+    if (framesToggle) framesToggle.checked = false;
+  }
+  if (!hasNative) {
+    if (rowNative) rowNative.hidden = true;
+    if (nativeToggle) nativeToggle.checked = false;
+  }
+  if (!hasOcr) {
+    if (rowOcr) rowOcr.hidden = true;
+    if (ocrToggle) ocrToggle.checked = false;
+  }
+  syncBlocks();
+  syncEvidence();
+  syncNative();
+  syncOcr();
+  syncOrder();
+  syncTables();
+  syncFrames();
   renderPanel();
   markRowsWithCards();
   wireOrderNumbers();

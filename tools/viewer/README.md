@@ -6,23 +6,27 @@ blocks it **never looked at**.
 
 Nothing here writes into a run. Output goes only to `--out`.
 
-## Two example viewers
+## Three viewers, one per input PDF
 
 ```sh
-bash tools/viewer/all.sh            # bundles + both viewers
-bash tools/viewer/all.sh --force    # re-run Tesseract first
+bash tools/viewer/all.sh                    # all three PDFs
+bash tools/viewer/all.sh --only 7161522     # one PDF
+bash tools/viewer/all.sh --force            # rebuild the runs, then the viewers
 ```
 
-| output | OCR source | purpose |
-|---|---|---|
-| `output/viewer/fresh-ocr` | Tesseract 5 run on the 12 non-usable pages | primary run |
-| `output/viewer/no-ocr` | none — native text layer only | what the pipeline sees without OCR (12 pages missing) |
+| output | source PDF |
+|---|---|
+| `output/viewer/source` | `input/source.pdf` |
+| `output/viewer/7161522` | `input/7161522.pdf` |
+| `output/viewer/ПРД Хаванский А. О Т88-06` | `input/ПРД Хаванский А. О Т88-06.pdf` |
 
-Bundles come from `python tools/viewer/make_runs.py` into `output/runs/<name>/`.
-They carry no `--project` provenance, so they have no workbook tab.
+Each folder is named after its PDF and contains one bundle. Runs are kept in
+`output/runs/viewer/<name>/` and reused when their `project.project.json`
+exists, so the script does not re-OCR a document it already has.
 
-The cached extraction shipped in `example/ocr/prepared.json` is still used by
-the documented offline example in `README.md`; the viewer no longer reads it.
+The old `fresh-ocr` / `no-ocr` pair is gone. The source bundle always includes
+the OCR pages; the confidence lens simply hides itself when a document has no
+OCR blocks. `make_runs.py` is kept as a manual OCR-comparison tool only.
 
 **Dashed outline = OCR.** Solid = native text layer. Same page, different channel.
 
@@ -79,8 +83,8 @@ cd /home/yunus/AI-36-PDF
 bash tools/viewer/all.sh
 ```
 
-Then open `output/viewer/fresh-ocr/index.html` in a browser (`file://`, no
-server), or `output/viewer/fresh-ocr/proof.pdf` for the annotated copy.
+Then open `output/viewer/source/index.html` in a browser (`file://`, no
+server), or `output/viewer/source/proof.pdf` for the annotated copy.
 
 ## Navigation
 
@@ -104,12 +108,12 @@ A single bundle can also be rendered directly:
 
 ```sh
 python tools/viewer/build.py \
-  --pdf example/input/source.pdf \
-  --prepared output/runs/fresh-ocr/prepared.json \
-  --evidence output/runs/fresh-ocr/evidence.json \
-  --routes output/runs/fresh-ocr/routes.json \
-  --facts output/runs/fresh-ocr/facts.json \
-  --out output/viewer/fresh-ocr
+  --pdf input/source.pdf \
+  --prepared output/runs/viewer/source/prepared-*.json \
+  --project output/runs/viewer/source/project.project.json \
+  --workbook output/runs/viewer/source/project.xlsx \
+  --template artifacts/templates/canonical_blank.v11.xlsx \
+  --out output/viewer/source
 ```
 
 ## Inputs
@@ -195,7 +199,7 @@ pipeline found, what it refused, what awaits a decision, what it wrote.
 OCR blocks carry the extractor's confidence. **confidence** turns on a lens:
 red outline below 30%, amber for 30–60%, and every block is shown so flagged
 ones are visible. The button's tooltip states how many OCR blocks fall below
-30%. The button is hidden for the no-OCR bundle, where all text is native.
+30%. The button is hidden when a document has no OCR blocks and all text is native.
 
 Each card's source trace gets a small `OCR 24%` badge for its weakest source,
 and each source chip repeats that block's own score. Native-text blocks have no
@@ -277,7 +281,7 @@ The order layer also reveals unclaimed blocks, so it is usable without pressing
 - Boxes are **block**-level, not sentence-level: a paragraph containing two
   statements highlights as one box.
 - Rotated pages are rendered as displayed; text and OCR coordinates were
-  verified to match the same space (see `output/viewer/fresh-ocr/proof.pdf`).
+  verified to match the same space (see `output/viewer/source/proof.pdf`).
 - The trace shows every artifact the pipeline saved, not every internal branch.
   Candidates that were rejected before being persisted have no card and no
   trace step.

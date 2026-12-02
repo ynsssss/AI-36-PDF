@@ -31,6 +31,7 @@ Outputs, all inside --out:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -38,6 +39,9 @@ import sys
 from pathlib import Path
 
 import pymupdf
+
+from ai36_pdf.borders import detect_tables
+from ai36_pdf.table_cells import viewer_records
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE / "assets"
@@ -50,6 +54,10 @@ TRIGGERS = re.compile(r"строительств|монтаж|установк",
 # Draw order and colour. `unseen` is last so it is never hidden by another kind.
 # label, colour, and a one-line answer to "why is this group here?".
 KINDS = {
+    "table": ("Границы таблиц", "#bf3989",
+              "Сетка, найденная PyMuPDF по векторным линиям; только геометрия и текст ячеек."),
+    "tableframe": ("Рамки листов", "#8c959f",
+                   "Рамка чертёжного листа и штамп: PyMuPDF принял её за таблицу, это не данные."),
     "route": ("Маршруты", "#1a7f37",
               "Строительство линии: что строят, откуда и куда."),
     "note": ("Примечания", "#b26a00",
@@ -69,7 +77,7 @@ KINDS = {
     "write": ("Ячейки Excel", "#6e7781",
               "Записано в шаблон: лист!ячейка = значение."),
 }
-PRIORITY = ["route", "note", "packet", "installation", "fact", "material", "apparatus", "write", "unseen"]
+PRIORITY = ["tableframe", "table", "route", "note", "packet", "installation", "fact", "material", "apparatus", "write", "unseen"]
 
 
 # --------------------------------------------------------------------------- io
@@ -250,6 +258,9 @@ def build_items(routes, facts, project):
                     ("состояние", "не записано" if reason else "записано"),
                     ("причина", reason or "—"),
                     ("условие", f.get("condition") or "—"),
+                    ("ячейки", ", ".join(c["ref"] for c in (f.get("cells") or ())[:8]) or "—"),
+                    ("ячейки на проверку", ", ".join(
+                        c["ref"] for c in (f.get("cell_review") or ())[:8]) or "—"),
                 ],
                 f.get("raw") or "",
                 "held" if reason else "ok",
@@ -289,6 +300,45 @@ def build_items(routes, facts, project):
             ))
 
     if project:
+        # Every extracted project fact gets its own card. Without it a cell
+        # click has no fact to open and falls through to whichever other card
+        # happens to cite the same source block.
+        for n, f in enumerate(project.get("project_facts") or [], 1):
+            value = f.get("value")
+            unit = f.get("unit") or ""
+            reason = f.get("withheld_reason")
+            if reason is None and f.get("unassigned"):
+                reason = "Владелец не установлен"
+            cells = f.get("cells") or []
+            review = f.get("cell_review") or []
+            why = (f"прочитано из PDF, поле «{f.get('field')}» "
+                   f"(роль {f.get('role') or '—'})")
+            if f.get("condition"):
+                why += f"; условие: {_oneline(f.get('condition'), 160)}"
+            if cells:
+                why += f"; ячеек-доказательств: {len(cells)}"
+            if review:
+                why += f"; ячеек на проверку: {len(review)}"
+            why += f"; в шаблон: {f.get('sheet') or 'не записано'}."
+            add(item(
+                "fact", f"pfact-{n}",
+                f"{f.get('field')} = {'значение не выбрано' if value is None else value} {unit}".strip(),
+                f.get("owner") or "",
+                f.get("refs") or [],
+                [
+                    ("роль", f.get("role")),
+                    ("лист", f.get("sheet") or "—"),
+                    ("состояние", "не записано" if reason else "записано"),
+                    ("причина", reason or "—"),
+                    ("условие", f.get("condition") or "—"),
+                    ("ячейки", ", ".join(c["ref"] for c in cells[:8]) or "—"),
+                    ("ячейки на проверку", ", ".join(c["ref"] for c in review[:8]) or "—"),
+                ],
+                f.get("raw") or "",
+                "held" if reason else "ok",
+                why=why,
+            ))
+
         # Route notes are already cards above. Project-level notes add the
         # refusals raised by the later rules: mostly specification rows that
         # were read but deliberately left out of the material ledger.
@@ -356,6 +406,48 @@ def build_items(routes, facts, project):
             ))
 
     return items, accounted
+
+
+def build_table_items(tables):
+    """One card per detected grid.  The card says what was detected, not what it means."""
+    items = []
+    for table in tables:
+        ref = table["table_id"]
+        frame = bool(table.get("sheet_frame"))
+        kind = "tableframe" if frame else "table"
+        cells = [cell["text"] for row in table.get("rows", [])
+                 for cell in row.get("cells", []) if cell and cell.get("text")]
+        preview = " / ".join(cells)
+        warnings = "; ".join(table.get("warnings") or []) or "—"
+        items.append(item(
+            kind, ref.replace(":", "-"),
+            (f"Рамка листа {table['row_count']}×{table['col_count']}" if frame
+             else f"Сетка {table['row_count']}×{table['col_count']}"),
+            f"стр. {table['page']} · {table['method']}",
+            [ref],
+            [
+                ("страница", table["page"]),
+                ("строк", table["row_count"]),
+                ("столбцов", table["col_count"]),
+                ("ячеек", table["cell_count"]),
+                ("непустых", table["nonempty_cells"]),
+                ("метод", table["method"]),
+                ("качество", "рамка листа" if frame else
+                 ("ок" if table.get("plausible") else "проверить")),
+                ("предупреждения", warnings),
+            ],
+            preview,
+            "held" if frame or not table.get("plausible") else "ok",
+            why=(f"PyMuPDF нашёл по векторным линиям сетку {table['row_count']}×"
+                 f"{table['col_count']} на весь лист. Это рамка чертёжного листа и штамп, "
+                 f"а не таблица данных; строки штампа нельзя читать как инженерные значения."
+                 if frame else
+                 f"Сетка найдена по линиям таблицы: {table['row_count']} строк, "
+                 f"{table['col_count']} столбцов, {table['nonempty_cells']} непустых ячеек. "
+                 f"Это только разметка страницы; значения ещё не прошли инженерные правила."),
+            key=ref,
+        ))
+    return items
 
 
 def build_unseen(records, accounted):
@@ -534,6 +626,28 @@ def attach_traces(items, project):
                       if published else "Никуда",
                       "write" if published else "none"),
             ]
+        elif kind == "table":
+            steps = [
+                src,
+                _step("что нашли",
+                      f"Сетка {fields.get('строк', '?')}×{fields.get('столбцов', '?')}, "
+                      f"непустых ячеек: {fields.get('непустых', '?')}", "ok"),
+                _step("что решили",
+                      "Только геометрия; текст ячеек ещё не является инженерным фактом",
+                      "held"),
+                _step("куда записали", "Никуда — слой просмотра", "none"),
+            ]
+        elif kind == "tableframe":
+            steps = [
+                src,
+                _step("что нашли",
+                      f"Рамка листа {fields.get('строк', '?')}×{fields.get('столбцов', '?')}",
+                      "held"),
+                _step("что решили",
+                      "Это рамка и штамп чертежа, а не таблица данных", "held"),
+                _step("куда записали", "Никуда — ложное срабатывание сохранено для проверки",
+                      "none"),
+            ]
         elif kind == "unseen":
             match = TRIGGERS.search(entry.get("text") or "")
             word = match.group(0) if match else "строительство/монтаж/установка"
@@ -585,6 +699,96 @@ def _percent(rec, info, dpi):
     }
 
 
+def build_table_layers(tables, pages, dpi):
+    """Turn table bboxes/cells into page-percent geometry and clickable table boxes."""
+    page_info = {p["page"]: p for p in pages}
+    grids = {}
+    boxes = []
+    for table in tables:
+        info = page_info.get(table["page"])
+        if not info or not table.get("bbox_pt"):
+            continue
+        outer = _percent({"box": table["bbox_pt"], "method": "native_text"}, info, dpi)
+        if outer is None:
+            continue
+        cells = []
+        for row in table.get("rows", []):
+            for cell in row.get("cells", []):
+                if not cell or not cell.get("bbox_pt"):
+                    continue
+                geometry = _percent({"box": cell["bbox_pt"], "method": "native_text"},
+                                    info, dpi)
+                if geometry is not None:
+                    cells.append({key: geometry[key] for key in ("x", "y", "w", "h")})
+        grid = {
+            "table_id": table["table_id"],
+            "page": table["page"],
+            "x": outer["x"], "y": outer["y"], "w": outer["w"], "h": outer["h"],
+            "cells": cells,
+            "row_count": table["row_count"],
+            "col_count": table["col_count"],
+            "plausible": table.get("plausible"),
+            "sheet_frame": bool(table.get("sheet_frame")),
+            "warnings": table.get("warnings") or [],
+        }
+        grids.setdefault(table["page"], []).append(grid)
+        text = " / ".join(cell["text"] for row in table.get("rows", [])
+                          for cell in row.get("cells", []) if cell and cell.get("text"))
+        boxes.append({
+            "ref": table["table_id"],
+            "page": table["page"],
+            "method": "native_text",
+            "kind": "tableframe" if table.get("sheet_frame") else "table",
+            "kinds": ["tableframe" if table.get("sheet_frame") else "table"],
+            "text": text,
+            "score": None,
+            **outer,
+        })
+    return grids, boxes
+
+
+def build_cells(project, pages, dpi):
+    """Draw the exact grid cells a fact cites, with its field and value.
+
+    These boxes are a separate layer: they never replace the block evidence,
+    and a low-confidence cell is drawn in the review style rather than hidden.
+    """
+    page_info = {p["page"]: p for p in pages}
+    cells = {}
+    for index, fact in enumerate((project or {}).get("project_facts") or [], 1):
+        card = f"pfact-{index}"
+        value = fact.get("value")
+        shown = "значение не выбрано" if value is None else f"{value} {fact.get('unit') or ''}".strip()
+        label = f"{fact.get('field')} = {shown}"
+        refs = fact.get("refs") or []
+        fact_ref = refs[0] if refs else None
+        for review, group in ((False, fact.get("cells") or ()),
+                              (True, fact.get("cell_review") or ())):
+            for cell in group:
+                if not cell.get("box") or len(cell["box"]) != 4:
+                    continue
+                info = page_info.get(cell.get("page"))
+                if not info:
+                    continue
+                geometry = _percent({"box": cell["box"], "method": "native_text"},
+                                    info, dpi)
+                if geometry is None:
+                    continue
+                entry = cells.setdefault((cell["ref"], card), {
+                    "ref": cell["ref"], "page": cell["page"],
+                    "card": card, "fact_ref": fact_ref, "labels": [],
+                    "text": cell.get("text") or "",
+                    "conf": cell.get("conf"), "review": False, **geometry,
+                })
+                if label not in entry["labels"]:
+                    entry["labels"].append(label)
+                entry["review"] = entry["review"] or review
+    by_page = {}
+    for entry in cells.values():
+        by_page.setdefault(entry["page"], []).append(entry)
+    return by_page, len(cells)
+
+
 def build_boxes(items, records, pages, dpi):
     """Map every referenced block into percentage coordinates of its page image."""
     page_info = {p["page"]: p for p in pages}
@@ -616,15 +820,16 @@ def build_boxes(items, records, pages, dpi):
 
 
 def build_plain_blocks(records, box_by_ref, pages, dpi):
-    """Every extracted block that no artifact claimed, as a faint outline.
+    """Every extracted block with a box, claimed or not.
 
-    This is what separates "read but unused" from "not read at all": without it
-    both look like blank paper.
+    The text layer is independent of the evidence layer: a block used by a card
+    is still a text block.  ``claimed`` lets the viewer hide the duplicate while
+    the coloured evidence box is visible.
     """
     page_info = {p["page"]: p for p in pages}
     out = {}
     for ref, rec in records.items():
-        if ref in box_by_ref or not rec.get("box"):
+        if not rec.get("box"):
             continue
         info = page_info.get(rec.get("page"))
         if not info:
@@ -632,9 +837,14 @@ def build_plain_blocks(records, box_by_ref, pages, dpi):
         geometry = _percent(rec, info, dpi)
         if geometry is None:
             continue
-        out.setdefault(rec["page"], []).append({"ref": ref, "method": rec.get("method"),
-                                                "text": rec.get("text", ""),
-                                                "score": rec.get("score"), **geometry})
+        out.setdefault(rec["page"], []).append({
+            "ref": ref,
+            "method": rec.get("method"),
+            "text": rec.get("text", ""),
+            "score": rec.get("score"),
+            "claimed": ref in box_by_ref,
+            **geometry,
+        })
     return out
 
 
@@ -698,7 +908,7 @@ HTML = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <title>__TITLE__</title>
-<link rel="stylesheet" href="viewer.css">
+<link rel="stylesheet" href="viewer.css?v=__ASSET_V__">
 </head>
 <body>
 <header class="top">
@@ -714,14 +924,48 @@ HTML = """<!doctype html>
     <a id="workbook-preview" class="link-button" href="workbook-preview.html"
        target="_blank" rel="noopener" hidden
        title="open the sheet grid in a new tab">open table</a>
-    <button id="toggle-blocks" title="show every extracted block, including unused ones">all blocks</button>
-    <button id="toggle-order" title="block order: a number on every block and an arrow to the next">order</button>
-    <button id="toggle-confidence" title="highlight low-confidence OCR blocks (red: below 30%, amber: 30–60%)">confidence</button>
-    <span id="lens-legend" class="lens-legend" hidden>
-      уверенность OCR:
-      <span class="sw low"></span>ниже 30%
-      <span class="sw mid"></span>30–60%
-    </span>
+    <details class="menu" id="layout-menu">
+      <summary title="show or hide page layers">layout</summary>
+      <div class="menu-body">
+        <label class="check" id="row-evidence" title="show the boxes that produced routes, facts, notes and writes">
+          <input type="checkbox" id="opt-evidence" checked> evidence boxes
+        </label>
+        <label class="check" id="row-blocks" title="show every extracted text block, including blocks already used by a card">
+          <input type="checkbox" id="opt-blocks" checked> text blocks
+        </label>
+        <label class="check" id="row-native" title="show boxes from the PDF text layer">
+          <input type="checkbox" id="opt-native" checked> native text
+        </label>
+        <label class="check" id="row-ocr" title="show boxes from OCR">
+          <input type="checkbox" id="opt-ocr" checked> OCR text
+        </label>
+        <label class="check" id="row-tables" title="show the cell borders PyMuPDF detected from vector lines">
+          <input type="checkbox" id="opt-tables" checked> table grids
+        </label>
+        <label class="check" id="row-frames" title="show drawing-sheet frames that PyMuPDF mistook for tables">
+          <input type="checkbox" id="opt-frames" checked> sheet frames
+        </label>
+        <label class="check" id="row-cells" title="cells that produced a fact value; a dashed box is a cell below 0.6 confidence">
+          <input type="checkbox" id="opt-cells" checked> fact cells
+        </label>
+        <span id="cell-legend" class="lens-legend" hidden>
+          ячейки фактов:
+          <span class="sw cell"></span>подтверждено
+          <span class="sw cell review"></span>на проверку
+        </span>
+        <label class="check" id="row-order" title="number every block and draw an arrow to the next one">
+          <input type="checkbox" id="opt-order"> block numbers
+        </label>
+        <label class="check" id="row-confidence" title="outline low-confidence OCR blocks">
+          <input type="checkbox" id="opt-confidence"> OCR confidence
+        </label>
+        <span id="lens-legend" class="lens-legend" hidden>
+          уверенность OCR:
+          <span class="sw low"></span>ниже 30%
+          <span class="sw mid"></span>30–60%
+        </span>
+      </div>
+    </details>
     <label class="jump" title="jump to a page">page
       <input id="page-jump" type="number" min="1" inputmode="numeric" value="1">
       <span class="jump-total">/ __PAGES__</span>
@@ -762,10 +1006,19 @@ HTML = """<!doctype html>
   <div class="pop-foot"><button id="pop-card" hidden>open card</button></div>
 </div>
 <script type="application/json" id="data">__DATA__</script>
-<script src="viewer.js"></script>
+<script src="viewer.js?v=__ASSET_V__"></script>
 </body>
 </html>
 """
+
+
+def _asset_version() -> str:
+    digest = hashlib.md5()
+    for name in ("viewer.css", "viewer.js"):
+        path = ASSETS / name
+        if path.exists():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
 
 
 def write_html(out: Path, title: str, doc_line: str, data: dict):
@@ -774,6 +1027,7 @@ def write_html(out: Path, title: str, doc_line: str, data: dict):
     html = (HTML.replace("__TITLE__", _escape(title))
                 .replace("__DOC__", _escape(doc_line))
                 .replace("__PAGES__", str(len(data["pages"])))
+                .replace("__ASSET_V__", _asset_version())
                 .replace("__DATA__", payload))
     (out / "index.html").write_text(html, encoding="utf-8")
 
@@ -1074,6 +1328,10 @@ def main(argv=None) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--dpi", type=int, default=110)
     parser.add_argument("--title", default="")
+    parser.add_argument("--detect-tables", action="store_true",
+                        help="draw PyMuPDF ruled-table borders (vector pages only)")
+    parser.add_argument("--raster-tables", action="store_true",
+                        help="read ruled tables on scanned pages and draw their cells")
     parser.add_argument("--no-proof", action="store_true", help="skip the annotated PDF")
     args = parser.parse_args(argv)
 
@@ -1094,19 +1352,36 @@ def main(argv=None) -> int:
     routes = load_json(args.routes)
     facts = load_json(args.facts)
     project = load_json(args.project)
+    tables, table_warnings = ([], [])
+    if args.detect_tables:
+        tables, table_warnings = detect_tables(args.pdf)
+    if args.raster_tables:
+        known = {t["page"] for t in tables}
+        scanned = [t for t in viewer_records(args.pdf) if t["page"] not in known]
+        tables.extend(scanned)
 
     items, accounted = build_items(routes, facts, project)
+    if tables:
+        items.extend(build_table_items(tables))
     unseen = build_unseen(records, accounted)
     items.extend(unseen)
     attach_traces(items, project)
 
     pages, page_warnings = render_pages(args.pdf, doc, args.out, args.dpi)
     boxes, box_warnings = build_boxes(items, records, pages, args.dpi)
+    table_grids, table_boxes = ({}, [])
+    if tables:
+        table_grids, table_boxes = build_table_layers(tables, pages, args.dpi)
+        for box in table_boxes:
+            boxes[box["ref"]] = box
     plain = build_plain_blocks(records, boxes, pages, args.dpi)
+    cells_by_page, cell_count = build_cells(project, pages, args.dpi)
     for page in pages:
         page["boxes"] = [b for b in boxes.values() if b["page"] == page["page"]]
         page["blocks"] = plain.get(page["page"], [])
-    plain_count = sum(len(p["blocks"]) for p in pages)
+        page["tableGrids"] = table_grids.get(page["page"], [])
+        page["cells"] = cells_by_page.get(page["page"], [])
+    plain_count = sum(1 for p in pages for block in p["blocks"] if not block.get("claimed"))
 
     counts = {}
     for entry in items:
@@ -1137,6 +1412,7 @@ def main(argv=None) -> int:
         "counts": counts,
         "boxCounts": boxes_per_kind,
         "plainBlocks": plain_count,
+        "cellEvidence": cell_count,
         "kinds": {k: {"label": v[0], "color": v[1], "desc": v[2]} for k, v in KINDS.items()},
         "pages": pages,
         "items": items,
@@ -1166,8 +1442,8 @@ def main(argv=None) -> int:
         "boxes": len(boxes),
         "plain_blocks": plain_count,
         "unaccounted_triggers": len(unseen),
-        "warnings": page_warnings + box_warnings[:12],
-        "warning_count": len(page_warnings) + len(box_warnings),
+        "warnings": page_warnings + box_warnings[:12] + table_warnings[:12],
+        "warning_count": len(page_warnings) + len(box_warnings) + len(table_warnings),
     }, ensure_ascii=False, indent=2))
     return 0
 
