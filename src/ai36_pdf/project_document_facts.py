@@ -97,6 +97,26 @@ def releasable_operation(name):
     return bool(_OPERATION.match(name or '')) and not re.search(r'[ģ\ufffd]', name or '')
 
 
+_COMMISSIONING = re.compile(r'пуско[\s-]*наладочн', re.I)
+
+
+def commissioning_section(section):
+    """True for a commissioning section, including OCR spellings of it."""
+    folded = re.sub(r'\s+', ' ', (section or '')).casefold().replace('ё', 'е')
+    return bool(_COMMISSIONING.search(folded))
+
+
+def releasable_row(section, name):
+    """A row may stand as work: a stated operation, or an equipment item
+    listed inside a commissioning section.  Construction equipment rows still
+    stay review-only."""
+    if releasable_operation(name):
+        return True
+    return (commissioning_section(section)
+            and bool((name or '').strip())
+            and not _vor_total(name)
+            and not _vor_nonwork(section, name))
+
 
 def _explicit_support_attributes(match):
     attributes = {}
@@ -684,6 +704,9 @@ def _vor_facts(blocks, index):
                      'title': title.text, 'section': section, 'position': position, 'name': name,
                      'header_box': list(header.box), 'row_box': list(rows[0][4][0].box)}
             condition = 'Строка ведомости объёмов работ; не итог и не материал/оборудование.'
+            if commissioning_section(section) and not releasable_operation(name):
+                condition = ('Строка пусконаладочного раздела; названо оборудование, '
+                             'не операция. Не итог и не материал.')
             if from_title:
                 condition += ' Раздел в таблице не указан; принадлежность определена заголовком ведомости.'
             elif from_leading:
@@ -720,6 +743,9 @@ _SCAN_VOR_SECTION = re.compile(
 _SCAN_SECTION_CONFIDENCE = 0.45
 _SCAN_TITLE_CONFIDENCE = 0.45
 _SCAN_CONTINUATION_CONFIDENCE = 0.60
+_SCAN_TRAILING_WORD = re.compile(
+    r'(?:^|\s)(?:и|в|во|на|по|с|со|для|из|от|до|к|ко|о|об|при|или|а|но)\s*$',
+    re.I)
 
 
 def _scan_text(text):
@@ -741,6 +767,16 @@ def _scan_section(text):
 def _scan_vor_title(text):
     folded = _scan_text(text).casefold().replace('ё', 'е')
     return bool(_SCAN_VOR_TITLE.search(folded))
+
+
+def _scan_incomplete_name(name):
+    """A caption clipped by OCR is not published as if it were complete."""
+    text = _scan_text(name)
+    if not text:
+        return True
+    if text.count('(') > text.count(')') or text.count('[') > text.count(']'):
+        return True
+    return bool(_SCAN_TRAILING_WORD.search(text))
 
 
 def _scan_columns(form):
@@ -864,7 +900,7 @@ def _vor_scan_facts(document, index, forms):
                 continue
             name = _vor_name(name_text)
             if (not name or _vor_total(name) or _vor_nonwork(section, name)
-                    or not releasable_operation(name)):
+                    or not releasable_row(section, name)):
                 last = None
                 continue
             unit = _scan_unit(unit_text)
@@ -905,6 +941,9 @@ def _vor_scan_facts(document, index, forms):
             entries.append(last)
         if section:
             section_by_page[form.page] = section
+        # A clipped caption stays in review; it is not published as a fact.
+        entries = [entry for entry in entries
+                   if not _scan_incomplete_name(entry['name'])]
         groups = {}
         for entry in entries:
             key = (entry['section'].casefold(), entry['position'],
@@ -955,6 +994,10 @@ def _vor_scan_facts(document, index, forms):
             condition = ('Строка ведомости объёмов работ; прочитана по ячейкам '
                          'сканированной таблицы; не итог и не материал/оборудование. '
                          'Значение принято при согласии четырёх ячеек и уверенности не ниже 0.6.')
+            if commissioning_section(section) and not releasable_operation(name):
+                condition = ('Строка пусконаладочного раздела; названо оборудование, '
+                             'не операция. Прочитана по четырём ячейкам сканированной '
+                             'таблицы при уверенности не ниже 0.6; не итог и не материал.')
             if len(distinct) > 1:
                 yield {'owner': label, 'owner_id': owner_id, 'sheet': None,
                        'field': name, 'role': 'work.table_quantity',

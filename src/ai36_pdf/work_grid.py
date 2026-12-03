@@ -3,7 +3,7 @@ from collections import defaultdict
 import re
 import pymupdf
 from .project_document_facts import (
-    _vor_total, _vor_unit, _amount, _VOR_SECTION, releasable_operation)
+    _vor_total, _vor_unit, _amount, _VOR_SECTION, releasable_row)
 
 
 def norm(s):
@@ -71,7 +71,7 @@ def _scan_verified(fact, by_table):
             and (row[columns['unit']].get('conf') or 0) < _SCAN_ALIAS_CONFIDENCE):
         return False
     name = proof.get('name') or ''
-    if not releasable_operation(name) or _vor_total(name):
+    if not releasable_row(proof.get('section'), name) or _vor_total(name):
         return False
     if not _scan_section(proof.get('section') or ''):
         return False
@@ -138,9 +138,9 @@ def verified_work_rows(pdf, facts, forms=None):
                     if all(boxes): cells.append((section,int(pos),name,_vor_unit(unit),_amount(qty),boxes))
             for f in group:
                 pr = f['proof']; box = pymupdf.Rect(pr['row_box'])
-                # Restrict the first release to self-contained named operations; variants
-                # introduced by a subtotal, damaged marks and compound measures stay in review.
-                if not releasable_operation(f['field']): continue
+                # Release named operations, or equipment rows of a commissioning
+                # section; subtotals, damaged marks and compound measures stay in review.
+                if not releasable_row(pr.get('section'), f['field']): continue
                 want = norm(pr['section'])
                 hits = [bs for sec,n,name,u,q,bs in cells
                         if (sec == want or (not sec and (pr.get('section_from_title')

@@ -1,9 +1,11 @@
 from copy import deepcopy
 
 from ai36_pdf.form_tables import FormTable
-from ai36_pdf.project_document_facts import _vor_scan_facts, extract_project_facts
+from ai36_pdf.project_document_facts import (
+    _scan_incomplete_name, _vor_scan_facts, extract_project_facts,
+    releasable_operation, releasable_row)
 from ai36_pdf.table_work_quantities import attach_model_references, ROLE
-from ai36_pdf.work_grid import _scan_verified, releasable_operation
+from ai36_pdf.work_grid import _scan_verified
 
 
 def _block(text, y, left=10, right=300, height=10):
@@ -237,6 +239,25 @@ def test_only_self_named_operations_are_released():
     assert not releasable_operation('Выключатель трехполюсный напряжением до 1кВ')
 
 
+def test_equipment_rows_are_released_only_in_a_commissioning_section():
+    equipment = 'Трансформатор силовой трехфазный маслянный двухобмоточный'
+    assert releasable_row('Пусконаладочные работы СТП 10/0.4кВ', equipment)
+    assert releasable_row('Пуско-наладочные работы B/-0,4KB', equipment)
+    assert not releasable_row('Строительно-монтажные работы ВЛИ-0,4кВ', equipment)
+    assert not releasable_row('Пусконаладочные работы', 'Итого по разделу')
+    assert not releasable_row('Пусконаладочные работы', 'Материалы и оборудование')
+    assert releasable_row('Пусконаладочные работы', 'Монтаж аппарата')
+
+
+def test_commissioning_equipment_fact_explains_it_is_not_an_operation():
+    blocks = _table(
+        [(1, 'Трансформатор силовой трехфазный', 'шт.', 1)],
+        section='Пусконаладочные работы СТП 10/0.4кВ')
+    facts = _vor(_extract({42: blocks}))
+    assert [(f['value'], f['unit']) for f in facts] == [(1, 'шт')]
+    assert 'названо оборудование' in facts[0]['condition']
+
+
 def _scan_cell(text, conf=0.9, x=0, y=0):
     return {'text': text, 'conf': conf, 'box': (x, y, x + 20, y + 10), 'alts': []}
 
@@ -316,6 +337,44 @@ def test_scan_continuation_grid_inherits_section():
     assert sorted(f['proof']['position'] for f in facts) == [2, 9]
     assert {f['proof']['section'] for f in facts} == {'Монтажные работы ВЛИ-0,4кВ'}
     assert _scan_verified(facts[1], {continuation.table_id: continuation})
+
+
+def test_clipped_scan_caption_is_not_published():
+    assert _scan_incomplete_name('Подвес провода (ИП-4 4х16 с АГП')
+    assert _scan_incomplete_name('Проверка наличия цепи между заземлителем и')
+    assert not _scan_incomplete_name(
+        'Проверка наличия цепи между заземлителем и заземляемым элементом')
+    rows = [
+        _scan_row('', 'Монтажные работы ВЛИ-0,4кВ', '', ''),
+        _scan_row('2', 'Подвес провода (ИП-4 4х16 с АГП', 'м', '40'),
+        _scan_row('3', 'Монтаж одностоечных опор', 'шт', '2'),
+    ]
+    facts = list(_vor_scan_facts(_scan_document(), {}, [_scan_form(rows)]))
+    assert [f['proof']['position'] for f in facts] == [3]
+
+
+def test_scan_caption_with_low_confidence_continuation_is_not_published():
+    rows = [
+        _scan_row('', 'Пусконаладочные работы ВЛИ-0,4кВ', '', ''),
+        _scan_row('2', 'Проверка наличия цепи между заземлителем и', 'шт', '2'),
+        _scan_row('', 'заземляемым элементом', '', '', name_conf=0.44),
+    ]
+    assert list(_vor_scan_facts(_scan_document(), {}, [_scan_form(rows)])) == []
+
+
+def test_scan_equipment_row_publishes_only_in_a_commissioning_section():
+    equipment = _scan_row('1', 'Трансформатор силовой трехфазный', 'шт', '1')
+    commissioning = _scan_form([
+        _scan_row('', 'Пусконаладочные работы СТП 10/0.4кВ', '', ''),
+        equipment,
+    ])
+    facts = list(_vor_scan_facts(_scan_document(), {}, [commissioning]))
+    assert [(f['proof']['position'], f['value']) for f in facts] == [(1, 1)]
+    construction = _scan_form([
+        _scan_row('', 'Строительно-монтажные работы ВЛИ-0,4кВ', '', ''),
+        equipment,
+    ])
+    assert list(_vor_scan_facts(_scan_document(), {}, [construction])) == []
 
 
 def test_scan_verification_rejects_a_changed_value():
