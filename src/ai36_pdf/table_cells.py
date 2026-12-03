@@ -24,6 +24,10 @@ COL_FRAC = 0.5
 RULE_FRAC = 0.35
 RULE_GAP = 6
 ROW_GAP_PT = 55.0
+# The form readers map five column roles; a grid much wider than that is a
+# drawing, certificate or decorative pattern.  Reading one costs minutes of
+# OCR and has not produced a form in the audited PDFs.
+MAX_TABLE_COLUMNS = 12
 _INK_TABLE = bytes(0 if value < INK else 255 for value in range(256))
 
 
@@ -436,6 +440,16 @@ def page_tables(pdf: Path, page_number: int) -> list[dict[str, Any]]:
     return tables
 
 
+def _ocr_shape(columns: int, row_bounds: list[tuple[int, int]]) -> bool:
+    """True when a ruled block can still become a table after OCR.
+
+    A block with fewer than four rows can never survive the segment split
+    below.  A grid wider than the form readers can map is a drawing or a
+    certificate pattern, not a row/column form.
+    """
+    return len(row_bounds) >= 4 and columns <= MAX_TABLE_COLUMNS
+
+
 def _group_tables(image: Image.Image, scale: float,
                   group: list[tuple[int, int, int]], x0: int, x1: int
                   ) -> list[dict[str, Any]]:
@@ -456,13 +470,15 @@ def _group_tables(image: Image.Image, scale: float,
                       merge=max(3, round(2.5 * scale)))
         if len(xs) < 3:
             continue
-        rows = []
         heights = [b[0] - a[0] for a, b in zip(block, block[1:])]
+        row_bounds = [(a[0], b[0]) for a, b in zip(block, block[1:])
+                      if b[0] - a[0] >= 6]
+        if not _ocr_shape(len(xs) - 1, row_bounds):
+            continue
+        rows = []
         typical = sorted(heights)[len(heights) // 2]
-        for a, b in zip(block, block[1:]):
-            row = (a[0], b[0])
-            if row[1] - row[0] < 6:
-                continue
+        for a, b in row_bounds:
+            row = (a, b)
             psm = 6 if row[1] - row[0] > typical * 1.6 else 7
             cells = _row_cells(image, xs, row[0], row[1], psm, scale)
             for c, cell in enumerate(cells):

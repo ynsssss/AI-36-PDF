@@ -5,7 +5,7 @@ from ai36_pdf.form_tables import (
     FormTable, attach_cell_evidence, cell_records,
 )
 from ai36_pdf.project_document_facts import _plate_facts
-from ai36_pdf.table_cells import _rule_groups
+from ai36_pdf.table_cells import _ocr_shape, _rule_groups
 
 
 def cell(text, conf=None, x=0):
@@ -124,6 +124,39 @@ class RasterRuleGroupTests(unittest.TestCase):
     def test_fragment_of_two_rules_is_not_a_table(self):
         rules = [(10, 0, 100), (20, 0, 100), (30, 60, 160)]
         self.assertEqual(_rule_groups(rules), [])
+
+
+class RasterOcrShapeTests(unittest.TestCase):
+    def test_too_few_rows_never_becomes_a_table(self):
+        self.assertFalse(_ocr_shape(5, [(0, 10), (10, 20), (20, 30)]))
+
+    def test_wide_decorative_grid_is_not_read(self):
+        self.assertFalse(_ocr_shape(25, [(i, i + 10) for i in range(4)]))
+        self.assertFalse(_ocr_shape(20, [(i, i + 10) for i in range(9)]))
+
+    def test_a_form_sized_grid_is_read(self):
+        self.assertTrue(_ocr_shape(5, [(i, i + 10) for i in range(6)]))
+        self.assertTrue(_ocr_shape(12, [(i, i + 10) for i in range(4)]))
+
+    def test_group_gate_skips_ocr_for_a_two_row_block(self):
+        from unittest.mock import patch
+        from ai36_pdf.table_cells import _group_tables
+        group = [(10, 0, 100), (20, 0, 100), (30, 0, 100)]
+        with patch('ai36_pdf.table_cells._columns', return_value=[0, 10, 20, 30]), \
+             patch('ai36_pdf.table_cells._row_cells') as row_cells:
+            self.assertEqual(_group_tables(object(), 1, group, 0, 100), [])
+        row_cells.assert_not_called()
+
+    def test_group_gate_reads_a_four_row_block(self):
+        from unittest.mock import patch
+        from ai36_pdf.table_cells import _group_tables
+        group = [(y, 0, 100) for y in (0, 10, 20, 30, 40)]
+        cell = {'text': 'x', 'conf': 1.0, 'alts': []}
+        with patch('ai36_pdf.table_cells._columns', return_value=[0, 10, 20, 30]), \
+             patch('ai36_pdf.table_cells._row_cells', return_value=[cell] * 3) as row_cells, \
+             patch('ai36_pdf.table_cells._title_block_stamp', return_value=True):
+            self.assertEqual(_group_tables(object(), 1, group, 0, 100), [])
+        self.assertEqual(row_cells.call_count, 4)
 
 
 if __name__ == '__main__':
