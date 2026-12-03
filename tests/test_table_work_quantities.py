@@ -1,8 +1,9 @@
 from copy import deepcopy
 
-from ai36_pdf.project_document_facts import extract_project_facts
+from ai36_pdf.form_tables import FormTable
+from ai36_pdf.project_document_facts import _vor_scan_facts, extract_project_facts
 from ai36_pdf.table_work_quantities import attach_model_references, ROLE
-from ai36_pdf.work_grid import releasable_operation
+from ai36_pdf.work_grid import _scan_verified, releasable_operation
 
 
 def _block(text, y, left=10, right=300, height=10):
@@ -230,5 +231,100 @@ def test_only_self_named_operations_are_released():
     assert releasable_operation('Измерение сопротивления изоляции мегаомметром')
     assert releasable_operation('Испытание аппарата коммутационного')
     assert releasable_operation('Проверка наличия цепи между заземлителями')
+    assert releasable_operation('Повторное заземление нулевого провода')
+    assert releasable_operation('Гробарка наличия цепи между заземлителями')
     assert not releasable_operation('Трансформатор силовой трехфазный маслянный')
     assert not releasable_operation('Выключатель трехполюсный напряжением до 1кВ')
+
+
+def _scan_cell(text, conf=0.9, x=0, y=0):
+    return {'text': text, 'conf': conf, 'box': (x, y, x + 20, y + 10), 'alts': []}
+
+
+def _scan_row(position, name, unit, qty, *, position_conf=0.9, name_conf=0.9,
+              unit_conf=0.9, qty_conf=0.9, y=0):
+    return [_scan_cell(position, position_conf, 0, y),
+            _scan_cell(name, name_conf, 20, y),
+            _scan_cell(unit, unit_conf, 200, y),
+            _scan_cell(qty, qty_conf, 250, y), None]
+
+
+def _scan_form(rows, *, table_id='p36:raster:0', continuation=False):
+    header = ([None] * 5 if continuation else
+              [None, _scan_cell('Наименование'), _scan_cell('Ед. изм.'),
+               _scan_cell('Кол-во'), None])
+    return FormTable(table_id=table_id, page=36, kind='spec', source='raster',
+                     bbox=(0, 0, 300, 220), header=header,
+                     columns={'name': 1, 'unit': 2, 'qty': 3}, rows=rows,
+                     continuation=continuation)
+
+
+def _scan_document():
+    return {'pages': [{
+        'page': 36, 'render': {'dpi': 72},
+        'native_text': {'status': 'empty', 'blocks': []},
+        'ocr': {'blocks': [{'text': 'Ведомость объемов работ',
+                            'bbox_px': [10, 10, 300, 20]}]},
+    }]}
+
+
+def test_scan_vor_publishes_gated_rows_and_skips_group_rows():
+    rows = [
+        _scan_row('', 'Монтажные работы ВЛИ-0,4кВ', '', ''),
+        _scan_row('', 'Установка опор, всего, из них:', '', ''),
+        _scan_row('2', 'Монтаж одностоечных ж/б опор', 'шт', '2'),
+        _scan_row('', 'Заземление опор, в том числе:', '', '2'),
+    ]
+    form = _scan_form(rows)
+    facts = list(_vor_scan_facts(_scan_document(), {}, [form]))
+    assert [(f['proof']['position'], f['value'], f['unit']) for f in facts] == [
+        (2, 2, 'шт')]
+    assert facts[0]['proof']['section'] == 'Монтажные работы ВЛИ-0,4кВ'
+    assert _scan_verified(facts[0], {form.table_id: form})
+
+
+def test_scan_vor_does_not_publish_below_confidence_gate():
+    rows = [
+        _scan_row('', 'Монтажные работы ВЛИ-0,4кВ', '', ''),
+        _scan_row('3', 'Монтаж опор', 'шт', '2', qty_conf=0.55),
+    ]
+    assert list(_vor_scan_facts(_scan_document(), {}, [_scan_form(rows)])) == []
+
+
+def test_scan_vor_joins_caption_continuation():
+    rows = [
+        _scan_row('', 'Пусконаладочные работы ВЛИ-0,4кВ', '', ''),
+        _scan_row('1', 'Измерение сопротивления растеканию тока', 'изм', '3'),
+        _scan_row('', 'заземлителя', '', '', name_conf=0.8),
+    ]
+    form = _scan_form(rows)
+    facts = list(_vor_scan_facts(_scan_document(), {}, [form]))
+    assert facts[0]['field'].endswith('заземлителя')
+    assert len(facts[0]['proof']['continuations']) == 1
+    assert _scan_verified(facts[0], {form.table_id: form})
+
+
+def test_scan_continuation_grid_inherits_section():
+    base = _scan_form([
+        _scan_row('', 'Монтажные работы ВЛИ-0,4кВ', '', ''),
+        _scan_row('2', 'Монтаж одностоечных опор', 'шт', '2'),
+    ])
+    continuation = _scan_form([
+        _scan_row('9', 'Монтаж гофратрубы', 'м', '5'),
+    ], table_id='p36:raster:1', continuation=True)
+    facts = list(_vor_scan_facts(_scan_document(), {}, [base, continuation]))
+    assert sorted(f['proof']['position'] for f in facts) == [2, 9]
+    assert {f['proof']['section'] for f in facts} == {'Монтажные работы ВЛИ-0,4кВ'}
+    assert _scan_verified(facts[1], {continuation.table_id: continuation})
+
+
+def test_scan_verification_rejects_a_changed_value():
+    rows = [
+        _scan_row('', 'Монтажные работы ВЛИ-0,4кВ', '', ''),
+        _scan_row('2', 'Монтаж одностоечных опор', 'шт', '2'),
+    ]
+    form = _scan_form(rows)
+    fact = list(_vor_scan_facts(_scan_document(), {}, [form]))[0]
+    changed = deepcopy(fact)
+    changed['value'] = 99
+    assert not _scan_verified(changed, {form.table_id: form})

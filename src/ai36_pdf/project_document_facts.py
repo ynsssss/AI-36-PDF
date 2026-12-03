@@ -71,6 +71,32 @@ _VOR_UNITS = {'шт': 'шт', 'м': 'м', 'км': 'км', 'компл': 'ком�
               # Commissioning rows use literal estimate units; keep them as read.
               'изм': 'изм', 'исп': 'исп', '100точек': '100 точек', '1линия': '1 линия'}
 
+# Scanned ВОР rows need a few OCR spellings of the same units.  These are
+# accepted only through the scan confidence gate below, never for native rows.
+_SCAN_UNITS = {
+    'шт': 'шт', 'wm': 'шт', 'um': 'шт', 'ит': 'шт', 'on': 'шт',
+    'м': 'м', 'm': 'м', 'км': 'км', 'km': 'км', 'м2': 'м2', 'm2': 'м2',
+    'м3': 'м3', 'm3': 'м3', 'компл': 'компл', 'комп': 'компл', 'т': 'т',
+    'кг': 'кг', 'изм': 'изм', 'u3m': 'изм', 'измерение': 'изм',
+    'измерений': 'изм', '100измерений': '100 измерений',
+    '100точек': '100 точек', '1линия': '1 линия',
+}
+_SCAN_UNIT_ALIASES = {'wm', 'um', 'ит', 'on', 'u3m', 'измерение', 'измерений'}
+_SCAN_NAME_CONFIDENCE = 0.60
+_SCAN_CELL_CONFIDENCE = 0.60
+_SCAN_ALIAS_CONFIDENCE = 0.60
+_SCAN_POSITION_CONFIDENCE = 0.60
+
+_OPERATION = re.compile(
+    r'^(?:монтаж|установк|присоедин|замер|повторное\s+заземлен|заземлен|'
+    r'подвес|измерен|испытан|проверк|гробарк|пробарк|покраск|вывоз|заделк)\w*', re.I)
+
+
+def releasable_operation(name):
+    """A row name that states its own operation, not equipment or prose."""
+    return bool(_OPERATION.match(name or '')) and not re.search(r'[ģ\ufffd]', name or '')
+
+
 
 def _explicit_support_attributes(match):
     attributes = {}
@@ -680,6 +706,272 @@ def _vor_facts(blocks, index):
                        'proof': proof}
 
 
+# Scanned ВОР sheets keep the same bounded contract, but OCR needs a few
+# spellings of the same words.  These patterns are used only for raster forms
+# and only together with the cell confidence gates below.
+_SCAN_VOR_TITLE = re.compile(
+    r'ведомост\w*.*(?:объ[её]м|одъем|обьем|odbemo).*ра(?:бот|дот)'
+    r'|ведомост\w*.*пуско[\s-]*наладочн\w*.*ра(?:бот|дот)',
+    re.I)
+_SCAN_VOR_SECTION = re.compile(
+    r'^(?:[a-zа-я]*)?(?:строительно[\s-]*монтажн\w*|строительн\w*|'
+    r'монтажн\w*|пуско[\s-]*наладочн\w*|ремонтн\w*)\s+ра(?:бот|дот)\w*'
+    r'(?:\s+.*)?$', re.I)
+_SCAN_SECTION_CONFIDENCE = 0.45
+_SCAN_TITLE_CONFIDENCE = 0.45
+_SCAN_CONTINUATION_CONFIDENCE = 0.60
+
+
+def _scan_text(text):
+    return re.sub(r'\s+', ' ', (text or '')).strip()
+
+
+def _scan_unit(text):
+    token = re.sub(r'\s+', '', text or '').casefold()
+    token = token.replace('²', '2').replace('³', '3').rstrip('.')
+    return _SCAN_UNITS.get(token)
+
+
+def _scan_section(text):
+    folded = _scan_text(text).casefold().replace('ё', 'е')
+    folded = re.sub(r'^[^0-9a-zа-я]+', '', folded)
+    return bool(_SCAN_VOR_SECTION.fullmatch(folded))
+
+
+def _scan_vor_title(text):
+    folded = _scan_text(text).casefold().replace('ё', 'е')
+    return bool(_SCAN_VOR_TITLE.search(folded))
+
+
+def _scan_columns(form):
+    """Return the four ВОР columns, inferring clipped unit/position headers."""
+    name = (form.columns or {}).get('name')
+    qty = (form.columns or {}).get('qty')
+    if name is None or qty is None or qty <= name:
+        return None
+    unit = (form.columns or {}).get('unit')
+    if unit is None and qty > name + 1:
+        unit = qty - 1
+    pos = (form.columns or {}).get('pos')
+    if pos is None and name > 0:
+        pos = 0
+    if not (pos is not None and pos < name < unit < qty):
+        return None
+    if not getattr(form, 'continuation', False):
+        header_name = form.header[name] if name < len(form.header) else None
+        header_qty = form.header[qty] if qty < len(form.header) else None
+        if not header_name or not header_qty:
+            return None
+        if 'наимен' not in header_name['text'].casefold():
+            return None
+        if 'кол' not in header_qty['text'].casefold():
+            return None
+        for cell in (header_name, header_qty):
+            conf = cell.get('conf')
+            if conf is not None and conf < _SCAN_TITLE_CONFIDENCE:
+                return None
+    return {'pos': pos, 'name': name, 'unit': unit, 'qty': qty}
+
+
+def _scan_cell(row, index):
+    if index is None or index >= len(row):
+        return None
+    return row[index]
+
+
+def _scan_cell_text(row, index):
+    cell = _scan_cell(row, index)
+    return _scan_text(cell['text']) if cell else ''
+
+
+def _scan_row_confidence(row, columns, minima):
+    for role, minimum in minima.items():
+        cell = _scan_cell(row, columns[role])
+        conf = cell.get('conf') if cell else None
+        if conf is None or conf < minimum:
+            return False
+    return True
+
+
+def _vor_scan_facts(document, index, forms):
+    """Read ВОР rows from scanned grids, one drawn row at a time.
+
+    A scan is admitted only when the page carries a ВОР title, the drawn grid
+    declares name/quantity columns, and a recognized work section appears in
+    the grid.  A row is published only with four readable cells (position,
+    name, simple unit, quantity) above the confidence gates.  Group rows such
+    as «Установка опор, всего» and «в том числе» stay review context: they are
+    never converted into quantities of their own.
+    """
+    pages = {page['page']: page for page in document['pages']}
+    section_by_page = {}
+    for form in forms:
+        if form.source != 'raster':
+            continue
+        page = pages.get(form.page)
+        if page is None:
+            continue
+        if (page.get('native_text') or {}).get('status') == 'usable':
+            continue
+        titles = [b for b in _blocks(page, 'ocr', index) if _scan_vor_title(b.text)]
+        if not titles:
+            continue
+        title = titles[0]
+        columns = _scan_columns(form)
+        if columns is None:
+            continue
+        entries = []
+        section = section_by_page.get(form.page) if form.continuation else None
+        last = None
+        for offset, row in enumerate(form.rows):
+            row_index = offset + 1
+            position_text = _scan_cell_text(row, columns['pos'])
+            name_text = _scan_cell_text(row, columns['name'])
+            unit_text = _scan_cell_text(row, columns['unit'])
+            qty_text = _scan_cell_text(row, columns['qty'])
+            name_cell = _scan_cell(row, columns['name'])
+            if (_scan_section(name_text)
+                    and not re.fullmatch(r'\d{1,3}[.)]?', position_text)
+                    and (name_cell is None
+                         or (name_cell.get('conf') or 0) >= _SCAN_SECTION_CONFIDENCE)):
+                section = name_text
+                last = None
+                continue
+            if section is None:
+                continue
+            # A name-only row directly below continues the caption.
+            if (name_text and not position_text and not unit_text and not qty_text
+                    and not _scan_section(name_text) and not _vor_total(name_text)):
+                if (last is not None and offset == last['last_offset'] + 1
+                        and (name_cell.get('conf') or 0) >= _SCAN_CONTINUATION_CONFIDENCE):
+                    last['name'] = _scan_text(last['name'] + ' ' + name_text)
+                    last['reading'].append((row_index, columns['name'], name_text))
+                    last['continuations'].append(
+                        (row_index, columns['name'], name_text))
+                    last['last_offset'] = offset
+                    continue
+                last = None
+                continue
+            if not re.fullmatch(r'\d{1,3}[.)]?', position_text):
+                last = None
+                continue
+            if not _scan_row_confidence(row, columns, {
+                    'pos': _SCAN_POSITION_CONFIDENCE,
+                    'name': _SCAN_NAME_CONFIDENCE,
+                    'unit': _SCAN_CELL_CONFIDENCE,
+                    'qty': _SCAN_CELL_CONFIDENCE}):
+                last = None
+                continue
+            name = _vor_name(name_text)
+            if (not name or _vor_total(name) or _vor_nonwork(section, name)
+                    or not releasable_operation(name)):
+                last = None
+                continue
+            unit = _scan_unit(unit_text)
+            if not unit:
+                last = None
+                continue
+            token = unit_text.casefold().replace(' ', '')
+            if token in _SCAN_UNIT_ALIASES:
+                unit_cell = _scan_cell(row, columns['unit'])
+                if (unit_cell.get('conf') or 0) < _SCAN_ALIAS_CONFIDENCE:
+                    last = None
+                    continue
+            if re.fullmatch(r'0\d+', qty_text.replace(' ', '')):
+                last = None
+                continue
+            value = _amount(qty_text, integer=(unit == 'шт'))
+            if value is None:
+                last = None
+                continue
+            reading = [(row_index, columns['pos'], position_text)]
+            reading.append((row_index, columns['name'], name_text))
+            reading.append((row_index, columns['unit'], unit_text))
+            reading.append((row_index, columns['qty'], qty_text))
+            last = {
+                'section': section,
+                'position': int(position_text.rstrip('.)')),
+                'position_text': position_text,
+                'name': name,
+                'unit': unit,
+                'unit_text': unit_text,
+                'qty_text': qty_text,
+                'value': value,
+                'reading': reading,
+                'continuations': [],
+                'row_index': row_index,
+                'last_offset': offset,
+            }
+            entries.append(last)
+        if section:
+            section_by_page[form.page] = section
+        groups = {}
+        for entry in entries:
+            key = (entry['section'].casefold(), entry['position'],
+                   entry['name'].casefold())
+            groups.setdefault(key, []).append(entry)
+        for rows in groups.values():
+            first = rows[0]
+            position = first['position']
+            name = first['name']
+            section = first['section']
+            distinct = {(row['value'], row['unit']) for row in rows}
+            reading = [item for row in rows for item in row['reading']]
+            refs = [title.ref]
+            refs.extend(form.cell_ref(row_index, column)
+                        for row_index, column, _ in reading)
+            refs = list(dict.fromkeys(refs))
+            row_cells = [form.rows[first['row_index'] - 1][columns[role]]
+                         for role in ('pos', 'name', 'unit', 'qty')]
+            row_boxes = [cell['box'] for cell in row_cells if cell]
+            row_box = ([min(box[0] for box in row_boxes),
+                        min(box[1] for box in row_boxes),
+                        max(box[2] for box in row_boxes),
+                        max(box[3] for box in row_boxes)] if row_boxes else [])
+            raw = '\n'.join([title.text, *(text for _, _, text in reading)])
+            label = f'Ведомость объёмов работ — {section} — поз. {position}'
+            owner_id = (f'local:vor-scan:{form.table_id}:{_vor_slug(section)}:'
+                        f'{position}:{_vor_slug(name)}')
+            proof = {
+                'source': 'raster',
+                'table_id': form.table_id,
+                'header_ref': form.cell_ref(0, columns['name']),
+                'title_ref': title.ref,
+                'section': section,
+                'position': position,
+                'position_text': first['position_text'],
+                'name': name,
+                'unit_text': first['unit_text'],
+                'qty_text': first['qty_text'],
+                'unit': first['unit'],
+                'value': first['value'],
+                'row': first['row_index'],
+                'row_refs': refs,
+                'row_box': row_box,
+                'continuations': first['continuations'],
+                'columns': columns,
+                'title': title.text,
+            }
+            condition = ('Строка ведомости объёмов работ; прочитана по ячейкам '
+                         'сканированной таблицы; не итог и не материал/оборудование. '
+                         'Значение принято при согласии четырёх ячеек и уверенности не ниже 0.6.')
+            if len(distinct) > 1:
+                yield {'owner': label, 'owner_id': owner_id, 'sheet': None,
+                       'field': name, 'role': 'work.table_quantity',
+                       'value': None, 'unit': first['unit'], 'raw': raw,
+                       'refs': refs,
+                       'withheld_reason': 'Конфликт чтений строки ведомости; значение не выбрано.',
+                       'conflict_values': [{'value': value, 'unit': unit}
+                                           for value, unit in sorted(distinct)],
+                       'proof': proof}
+            else:
+                value, unit = next(iter(distinct))
+                yield {'owner': label, 'owner_id': owner_id, 'sheet': None,
+                       'field': name, 'role': 'work.table_quantity',
+                       'value': value, 'unit': unit, 'raw': raw,
+                       'refs': refs, 'condition': condition, 'proof': proof}
+
+
 def _plate_facts(document, index, forms):
     """Return one typed fact per proven poster-request row.
 
@@ -1001,6 +1293,7 @@ def extract_project_facts(document, routes, index, *, climate_tables=None, forms
         add(readings)
     add(_cabinet_facts(document, index))
     if forms:
+        add(_vor_scan_facts(document, index, forms))
         add(_plate_facts(document, index, forms))
     add(assignment_readings)
     # The maximum in an assignment and the explicit requested total refer to

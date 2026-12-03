@@ -105,6 +105,7 @@ class FormTable:
     columns: dict[str, int]
     rows: list[list[dict[str, Any] | None]] = field(default_factory=list)
     caption: str = ''
+    continuation: bool = False
 
     @property
     def title(self) -> str:
@@ -218,6 +219,15 @@ def _page_frame(record: dict[str, Any], area: float) -> bool:
     return covered / area > 0.85
 
 
+def _continues(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    """True when a raster grid sits directly under an earlier grid, same width."""
+    a, b = previous.get('bbox_pt'), current.get('bbox_pt')
+    if not a or not b or len(a) != 4 or len(b) != 4:
+        return False
+    return (abs(a[0] - b[0]) <= 3 and abs(a[2] - b[2]) <= 3
+            and abs(a[3] - b[1]) <= 4)
+
+
 def _contained(inner: dict[str, Any], outer: dict[str, Any], tol: float = 3.0) -> bool:
     a, b = inner.get('bbox_pt'), outer.get('bbox_pt')
     if not a or not b:
@@ -264,12 +274,33 @@ def collect_forms(
         captions = {str(record['table_id']):
                     _caption(document, int(record['page']), record['bbox_pt'])
                     for record, _ in pairs}
+    pairs.sort(key=lambda pair: (
+        int(pair[0].get('page') or 0),
+        (pair[0].get('bbox_pt') or [0, 0, 0, 0])[1],
+        (pair[0].get('bbox_pt') or [0, 0, 0, 0])[0]))
     forms = []
+    previous: dict[int, tuple[dict[str, Any], str, FormTable | None]] = {}
     for record, source in pairs:
-        form = _forms_from_record(record, source,
-                                  captions.get(str(record['table_id']), ''))
+        page = int(record.get('page') or 0)
+        caption = captions.get(str(record['table_id']), '')
+        form = _forms_from_record(record, source, caption)
+        if form is None and source == 'raster':
+            prior = previous.get(page)
+            if (prior is not None and prior[2] is not None
+                    and _continues(prior[0], record)):
+                rows = [_row(row) for row in record.get('rows') or ()]
+                width = max((len(row) for row in rows), default=0)
+                if rows and width and prior[2].columns:
+                    bbox = tuple(float(v) for v in
+                                 (record.get('bbox_pt') or (0, 0, 0, 0)))
+                    form = FormTable(
+                        table_id=str(record['table_id']), page=page,
+                        kind=_reader(caption, ''), source=source, bbox=bbox,
+                        header=[None] * width, columns=dict(prior[2].columns),
+                        rows=rows, caption=caption, continuation=True)
         if form is not None:
             forms.append(form)
+        previous[page] = (record, source, form)
     return forms
 
 
