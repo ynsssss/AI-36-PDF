@@ -541,6 +541,20 @@ def _vor_tables(blocks):
         yield title, header, body
 
 
+def _vor_continuation(row_block, candidate, previous):
+    """A one-line caption continuation directly below the row's name cell."""
+    if len(candidate.lines) != 1 or _vor_total(candidate.text):
+        return False
+    if _VOR_SECTION.fullmatch(candidate.text):
+        return False
+    gap = candidate.box[1] - previous.box[3]
+    row_height = max(1.0, row_block.box[3] - row_block.box[1])
+    if gap < -2 or gap > 2 * row_height:
+        return False
+    return (candidate.box[0] >= row_block.box[0] - 2
+            and candidate.box[2] <= row_block.box[2] + 2)
+
+
 def _vor_facts(blocks, index):
     """Return one typed fact per proven native ВОР row.
 
@@ -553,32 +567,48 @@ def _vor_facts(blocks, index):
     for title, header, body in _vor_tables(blocks):
         ordered = sorted(body, key=lambda b: (b.box[1], b.box[0], b.ref))
         has_section = any(_VOR_SECTION.fullmatch(b.text) for b in ordered)
+        scope_from_leading = False
         if has_section:
             section = None
             section_block = None
             section_from_title = False
         else:
+            # Without a recognized section line the table has no reliable
+            # material boundary, so any material/equipment heading keeps it
+            # outside the contract.
+            header_like = [b for b in ordered
+                           if not re.fullmatch(r'\d+[.)]?', b.lines[0].strip())]
+            if any(_vor_nonwork(b.text, '') for b in header_like):
+                continue
             # A continuation sheet of the same form has no repeated section
-            # line.  Only a table that opens directly with a data row may use
-            # its own title as the scope; an unrecognized leading header (for
-            # example "Материалы") or any material/equipment heading keeps the
-            # table outside the contract.
+            # line.  A table that opens directly with a data row uses its own
+            # title; a lone one-line scope header ("Монтаж СТП 10/0.4кВ") is
+            # used instead.  Any other leading block keeps the table outside
+            # the contract.
             first = next((i for i, b in enumerate(ordered)
                           if _vor_row(b, title.text) is not None), None)
             leading = ordered[:first] if first is not None else ordered
-            if (first is None or any(not _vor_row(b, title.text) for b in leading)
-                    or any(not re.fullmatch(r'\d+[.)]?', b.lines[0].strip())
-                           and _vor_nonwork(b.text, '') for b in ordered)):
+            if first is None:
                 continue
-            section = title.text
-            section_block = title
-            section_from_title = True
+            if leading:
+                if (len(leading) != 1 or len(leading[0].lines) != 1
+                        or _vor_total(leading[0].text)):
+                    continue
+                section = leading[0].text
+                section_block = leading[0]
+                section_from_title = False
+                scope_from_leading = True
+            else:
+                section = title.text
+                section_block = title
+                section_from_title = True
         entries = []
-        for block in ordered:
+        for i, block in enumerate(ordered):
             if _VOR_SECTION.fullmatch(block.text):
                 section = block.text
                 section_block = block
                 section_from_title = False
+                scope_from_leading = False
                 continue
             row = _vor_row(block, section)
             if row is None:
@@ -587,8 +617,18 @@ def _vor_facts(blocks, index):
                     and section_block.indexed and block.indexed):
                 continue
             position, name, value, unit = row
-            entries.append((position, name, value, unit, block, section, section_block,
-                            section_from_title))
+            reading = [block]
+            previous = block
+            for candidate in ordered[i + 1:]:
+                if not _vor_continuation(block, candidate, previous):
+                    break
+                reading.append(candidate)
+                previous = candidate
+            if len(reading) > 1:
+                name = re.sub(r'\s+', ' ', ' '.join(
+                    [name, *(b.text for b in reading[1:])])).strip()
+            entries.append((position, name, value, unit, reading, section,
+                            section_block, section_from_title, scope_from_leading))
         groups = {}
         for entry in entries:
             key = (re.sub(r'\s+', ' ', entry[5]).strip().casefold(), entry[0],
@@ -599,25 +639,28 @@ def _vor_facts(blocks, index):
             section = rows[0][5]
             section_block = rows[0][6]
             from_title = rows[0][7]
+            from_leading = rows[0][8]
             distinct = {(row[2], row[3]) for row in rows}
             refs = [title.ref, header.ref, section_block.ref]
-            refs.extend(row[4].ref for row in rows)
+            refs.extend(b.ref for row in rows for b in row[4])
             refs = list(dict.fromkeys(refs))
             if not all(ref in index for ref in refs):
                 continue
-            label = (f'{section} — поз. {position}' if from_title else
+            label = (f'{section} — поз. {position}' if (from_title or from_leading) else
                      f'Ведомость объёмов работ — {section} — поз. {position}')
             owner_id = f'local:vor:{header.ref}:{_vor_slug(section)}:{position}:{_vor_slug(name)}'
             proof = {'title_ref': title.ref, 'header_ref': header.ref, 'section_ref': section_block.ref,
-                     'section_from_title': from_title,
-                     'row_refs': [row[4].ref for row in rows],
+                     'section_from_title': from_title, 'scope_from_leading': from_leading,
+                     'row_refs': [b.ref for row in rows for b in row[4]],
                      'columns': ['position', 'name', 'unit', 'quantity'],
                      'title': title.text, 'section': section, 'position': position, 'name': name,
-                     'header_box': list(header.box), 'row_box': list(rows[0][4].box)}
+                     'header_box': list(header.box), 'row_box': list(rows[0][4][0].box)}
             condition = 'Строка ведомости объёмов работ; не итог и не материал/оборудование.'
             if from_title:
                 condition += ' Раздел в таблице не указан; принадлежность определена заголовком ведомости.'
-            raw = '\n\n'.join(row[4].raw for row in rows)
+            elif from_leading:
+                condition += ' Раздел в таблице не указан; принадлежность определена строкой-заголовком.'
+            raw = '\n\n'.join(b.raw for row in rows for b in row[4])
             if len(distinct) > 1:
                 yield {'owner': label, 'owner_id': owner_id, 'sheet': None, 'field': name,
                        'role': 'work.table_quantity', 'value': None, 'unit': rows[0][3],

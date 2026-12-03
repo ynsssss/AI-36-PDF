@@ -37,15 +37,19 @@ def verified_work_rows(pdf, facts):
                     if _VOR_SECTION.fullmatch(name) and not pos:
                         section = name; continue
                     if not pos.isdecimal() or not name or not unit or not qty: continue
-                    # A name-only row may continue the previous caption or open a
-                    # subtotal. Only the former blocks publication of a truncated name.
-                    if i+1 < len(rows):
-                        following = [norm(s) for s in rows[i+1]]
+                    # A name-only row directly below continues the caption.
+                    # Merge it instead of publishing or dropping a truncated name.
+                    j = i + 1
+                    while j < len(rows):
+                        following = [norm(s) for s in rows[j]]
                         if (following[cols[1]]
                                 and not any(following[c] for c in (cols[0],cols[2],cols[3]))
                                 and not _VOR_SECTION.fullmatch(following[cols[1]])
                                 and not _vor_total(following[cols[1]])):
+                            name = name + ' ' + following[cols[1]]
+                            j += 1
                             continue
+                        break
                     boxes = [table.rows[i].cells[c] for c in cols[:4]]
                     if all(boxes): cells.append((section,int(pos),name,_vor_unit(unit),_amount(qty),boxes))
             for f in group:
@@ -55,7 +59,8 @@ def verified_work_rows(pdf, facts):
                 if not re.match(r'^(?:монтаж|установка|присоединение|замер|повторное заземление|заземление|подвес)\b',f['field'],re.I) or re.search(r'[ģ\ufffd]', f['field']): continue
                 want = norm(pr['section'])
                 hits = [bs for sec,n,name,u,q,bs in cells
-                        if (sec == want or (not sec and pr.get('section_from_title')))
+                        if (sec == want or (not sec and (pr.get('section_from_title')
+                                                         or pr.get('scope_from_leading'))))
                         and n==pr['position'] and _name_key(name)==_name_key(f['field'])
                         and u==f['unit'] and q==f['value']
                         and all(box.intersects(pymupdf.Rect(b)) for b in bs)]

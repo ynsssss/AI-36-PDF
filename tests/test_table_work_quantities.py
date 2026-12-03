@@ -156,3 +156,50 @@ def test_separate_positive_row_is_available_locally_and_by_reference():
     assert updated[0]['value'] == 5
     assert report['matched_model_refs'] == 1
     assert updated[0]['model_refs'][0]['proposal_id'] == 'R004-P0033'
+
+
+def _table(rows, *, title='Ведомость объемов работ', section=None, leading=None):
+    blocks = [_block(title, 10, height=20),
+              _block('№\nп/п\nНаименование\nЕд.\nизм.\nКоличество\nПримечания', 35, height=40)]
+    y = 85
+    if section:
+        blocks.append(_block(section, y)); y += 20
+    if leading:
+        blocks.append(_block(leading, y)); y += 20
+    for position, name, unit, quantity in rows:
+        blocks.append(_block(f'{position}\n {name}\n{unit}\n{quantity}', y, height=14))
+        y += 22
+    return blocks
+
+
+def test_continuation_line_completes_the_caption():
+    blocks = _table([(8, 'Монтаж комплекта разъединителя РЛНД-10,', 'компл.', 1)])
+    blocks.append(_block('с применением АГП', blocks[-1][1][3] + 3))
+    facts = _vor(_extract({42: blocks}))
+    assert [f['field'] for f in facts] == [
+        'Монтаж комплекта разъединителя РЛНД-10, с применением АГП']
+    assert len(facts[0]['proof']['row_refs']) == 2
+
+
+def test_title_scopes_a_table_that_opens_with_a_row():
+    blocks = _table([(19, 'Монтаж шкафа РУ-0.4кВ', 'шт.', 2)],
+                    title='Ведомость объемов работ (продолжение)')
+    facts = _vor(_extract({42: blocks}))
+    assert [f['proof']['section_from_title'] for f in facts] == [True]
+    assert facts[0]['proof']['section'] == 'Ведомость объемов работ (продолжение)'
+
+
+def test_leading_scope_line_scopes_a_table_without_a_section():
+    blocks = _table([(1, 'Монтаж ж/б стойки СВЗ 105 под СТП', 'шт.', 1)],
+                    title='Ведомость объемов работ (начало)',
+                    leading='Монтаж СТП 10/0.4кВ')
+    facts = _vor(_extract({42: blocks}))
+    assert [f['proof']['scope_from_leading'] for f in facts] == [True]
+    assert facts[0]['proof']['section'] == 'Монтаж СТП 10/0.4кВ'
+
+
+def test_material_heading_blocks_the_title_fallback():
+    blocks = _table([(1, 'Монтаж шкафа РУ-0.4кВ', 'шт.', 2)])
+    blocks.append(_block('Материалы', 130))
+    blocks.append(_block('2\n Кабель силовой\nм\n100', 150, height=14))
+    assert _vor(_extract({42: blocks})) == []
