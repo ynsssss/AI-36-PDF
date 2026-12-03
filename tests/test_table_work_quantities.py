@@ -209,6 +209,19 @@ def test_material_heading_blocks_the_title_fallback():
     assert _vor(_extract({42: blocks})) == []
 
 
+def test_a_repeated_continuation_overlay_is_not_attached_to_the_next_row():
+    blocks = _table([
+        (33, 'Прокладка провода СИП-2 3ģ50 по СТП в гофрированной трубе d=75мм', 'м.', 5),
+    ])
+    blocks.append(_block('34\n Подключение провода СИП-2 в РУ-0.4кВ\nшт.\n1',
+                         blocks[-1][1][3] + 8, height=14))
+    blocks.append(_block('в гофрированной трубе d=75мм', blocks[-1][1][3] + 3))
+    facts = _vor(_extract({42: blocks}))
+    by_position = {f['proof']['position']: f for f in facts}
+    assert by_position[34]['field'] == 'Подключение провода СИП-2 в РУ-0.4кВ'
+    assert by_position[33]['field'].endswith('в гофрированной трубе d=75мм')
+
+
 def test_unrecognized_work_heading_closes_the_previous_section():
     blocks = _table([
         (1, 'Проверка наличия цепи между заземлителями', 'шт.', 1),

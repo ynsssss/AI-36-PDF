@@ -613,6 +613,16 @@ def _vor_continuation(row_block, candidate, previous):
             and candidate.box[2] <= row_block.box[2] + 2)
 
 
+def _vor_continuation_used(text, entries):
+    """True when the same caption fragment already sits in an earlier row.
+
+    Some sheets repeat a wrapped caption as a separate overlay block.  The
+    overlay must not be glued to the next row, whose own caption is complete.
+    """
+    folded = re.sub(r'\s+', ' ', text or '').strip().casefold()
+    return bool(folded) and any(folded in entry[1].casefold() for entry in entries)
+
+
 def _vor_facts(blocks, index):
     """Return one typed fact per proven native ВОР row.
 
@@ -691,6 +701,9 @@ def _vor_facts(blocks, index):
             for j in range(i + 1, len(ordered)):
                 candidate = ordered[j]
                 if not _vor_continuation(block, candidate, previous):
+                    break
+                if _vor_continuation_used(candidate.text, entries):
+                    consumed.add(j)
                     break
                 reading.append(candidate)
                 consumed.add(j)
