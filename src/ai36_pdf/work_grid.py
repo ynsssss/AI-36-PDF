@@ -88,7 +88,88 @@ def _scan_verified(fact, by_table):
     return True
 
 
+def _form_rows(form):
+    """Rows of a native form with merged captions and one-line section labels."""
+    from .project_document_facts import _vor_scope_heading
+
+    columns = form.columns or {}
+    if not all(role in columns for role in ('pos', 'name', 'unit', 'qty')):
+        return []
+    rows = []
+    section = ''
+    last = None
+    for row in form.rows:
+        def text(role):
+            index = columns.get(role)
+            cell = row[index] if index is not None and index < len(row) else None
+            return (cell or {}).get('text') or ''
+
+        pos, name = text('pos').strip(), text('name').strip()
+        unit, qty = text('unit').strip(), text('qty').strip()
+        if name and not pos and not unit and not qty:
+            if _VOR_SECTION.fullmatch(name) or _vor_scope_heading(name):
+                section, last = name, None
+            elif last is not None:
+                last['name'] = (last['name'] + ' ' + name).strip()
+            continue
+        if (not re.fullmatch(r'\d{1,3}[.)]?', pos) or not name
+                or not unit or not qty or _vor_total(name)):
+            last = None
+            continue
+        unit_value = _vor_unit(unit)
+        value = _amount(qty, integer=(unit_value == 'шт'))
+        if unit_value is None or value is None:
+            last = None
+            continue
+        cells = [row[columns[role]] for role in ('pos', 'name', 'unit', 'qty')]
+        if any(cell is None or not cell.get('box') for cell in cells):
+            last = None
+            continue
+        last = {'section': section, 'position': int(pos.rstrip('.)')),
+                'name': name, 'unit': unit_value, 'value': value,
+                'boxes': [tuple(cell['box']) for cell in cells]}
+        rows.append(last)
+    return rows
+
+
+def _vector_verified(fact, forms):
+    """Fall back to the drawn native form when the strict header pass fails."""
+    proof = fact.get('proof') or {}
+    reference = str(proof.get('header_ref') or '')
+    try:
+        page = int(reference.split(':')[0][1:])
+        position = int(proof.get('position'))
+    except (TypeError, ValueError):
+        return False
+    box = proof.get('row_box')
+    if not box or len(box) != 4:
+        return False
+    if not releasable_row(proof.get('section'), fact.get('field')):
+        return False
+    row_box = pymupdf.Rect(box)
+    want = norm(proof.get('section'))
+    for form in forms:
+        if form.source != 'vector' or form.page != page:
+            continue
+        for row in _form_rows(form):
+            if not (norm(row['section']) == want
+                    or (not row['section'] and (proof.get('section_from_title')
+                                                or proof.get('scope_from_leading')))):
+                continue
+            if (row['position'] != position
+                    or _name_key(row['name']) != _name_key(fact.get('field'))
+                    or row['unit'] != fact.get('unit') or row['value'] != fact.get('value')):
+                continue
+            if not all(row_box.intersects(pymupdf.Rect(b)) for b in row['boxes']):
+                continue
+            proof['drawn_cell_boxes'] = row['boxes']
+            return True
+    return False
+
+
 def verified_work_rows(pdf, facts, forms=None):
+    if forms is not None:
+        forms = list(forms)
     ordinary = [f for f in facts if f['role'] != 'work.table_quantity']
     candidates = defaultdict(list)
     scanned = []
@@ -151,4 +232,13 @@ def verified_work_rows(pdf, facts, forms=None):
                 if len(hits)==1:
                     pr['drawn_cell_boxes'] = hits[0]
                     ordinary.append(f)
+    if forms is not None:
+        released = {id(f) for f in ordinary}
+        for fact in facts:
+            if fact['role'] != 'work.table_quantity' or id(fact) in released:
+                continue
+            if (fact.get('proof') or {}).get('source') == 'raster':
+                continue
+            if _vector_verified(fact, forms):
+                ordinary.append(fact)
     return ordinary

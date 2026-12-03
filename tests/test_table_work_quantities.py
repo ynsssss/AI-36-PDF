@@ -5,7 +5,7 @@ from ai36_pdf.project_document_facts import (
     _scan_incomplete_name, _vor_scan_facts, extract_project_facts,
     releasable_operation, releasable_row)
 from ai36_pdf.table_work_quantities import attach_model_references, ROLE
-from ai36_pdf.work_grid import _scan_verified
+from ai36_pdf.work_grid import _scan_verified, _vector_verified
 
 
 def _block(text, y, left=10, right=300, height=10):
@@ -236,6 +236,47 @@ def test_unrecognized_work_heading_closes_the_previous_section():
     # Rows under the new sub-scope must not be read as commissioning anymore.
     assert not releasable_row(by_position[2]['proof']['section'], by_position[2]['field'])
     assert releasable_row(by_position[3]['proof']['section'], by_position[3]['field'])
+
+
+def test_vor_accepts_a_loose_header_and_a_standalone_scope():
+    blocks = [
+        _block('Ведомость объемов работ', 10, height=20),
+        _block('№\nп/п\nНаименование вида работ\nЕд. изм.\nКол.\nПримечание', 32, height=40),
+        _block('Монтаж', 80),
+        _block('1\n Монтаж шкафа ВЩУ на Ж/Б опоре ВЛ\nшт.\n1', 100, height=14),
+        _block('2\n Прокладка провода СИП-4 4х16 по Ж/Б опоре\nм\n5,5', 122, height=14),
+    ]
+    facts = _vor(_extract({45: blocks}))
+    assert [(f['proof']['section'], f['proof']['position'], f['value'], f['unit'])
+            for f in facts] == [('Монтаж', 1, 1, 'шт'), ('Монтаж', 2, 5.5, 'м')]
+
+
+def test_vector_verification_compares_sections_case_insensitively():
+    fact = {
+        'role': 'work.table_quantity',
+        'field': 'Монтаж шкафа ВЩУ на Ж/Б опоре ВЛ',
+        'value': 1,
+        'unit': 'шт',
+        'proof': {'header_ref': 'p45:native_text:0', 'position': 1,
+                  'section': 'Монтаж', 'row_box': [10, 86, 250, 96]},
+    }
+    form = FormTable(
+        table_id='p45:table:1', page=45, kind='spec', source='vector',
+        bbox=(10, 30, 250, 100), header=[],
+        columns={'pos': 0, 'name': 1, 'unit': 2, 'qty': 3},
+        rows=[[
+            {'text': None, 'box': (10, 64, 250, 76)},
+            {'text': 'Монтаж', 'box': None},
+            {'text': None, 'box': None},
+            {'text': None, 'box': None},
+        ], [
+            {'text': '1', 'box': (10, 86, 30, 96)},
+            {'text': 'Монтаж шкафа ВЩУ на Ж/Б опоре ВЛ', 'box': (30, 86, 200, 96)},
+            {'text': 'шт.', 'box': (200, 86, 220, 96)},
+            {'text': '1', 'box': (220, 86, 250, 96)},
+        ]],
+    )
+    assert _vector_verified(fact, [form]) is True
 
 
 def test_commissioning_rows_keep_literal_estimate_units():

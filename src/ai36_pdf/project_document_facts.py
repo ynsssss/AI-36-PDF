@@ -65,10 +65,11 @@ _VOR_HEADER = ('№', 'п/п', 'наименование', 'ед', 'изм', 'к
 _VOR_SECTION = re.compile(
     r'^(?P<kind>(?:строительн\w*|монтажн\w*|пусконаладочн\w*|ремонтн\w*|'
     r'строительно-монтажн\w*))\s+работы(?:\s+(?P<object>.+))?$', re.I)
-# A one-line sub-scope heading such as «Земляные работы».  It replaces the
-# previous section; it must not inherit the section of the rows above it.
+# A one-line sub-scope heading such as «Земляные работы» or a standalone
+# «Монтаж».  It replaces the previous section; it must not inherit it.
 _SCOPE_HEADING = re.compile(
-    r'[А-ЯЁ][А-ЯЁа-яё-]*(?:\s+[А-ЯЁа-яё-]+)*\s+работы\s*[:.]?')
+    r'(?:[А-ЯЁ][А-ЯЁа-яё-]*(?:\s+[А-ЯЁа-яё-]+)*\s+работы\s*[:.]?'
+    r'|(?i:монтаж|демонтаж|строительство|реконструкция|ремонт)\s*[:.]?)')
 _VOR_UNITS = {'шт': 'шт', 'м': 'м', 'км': 'км', 'компл': 'компл', 'комп': 'компл',
               'ед': 'ед', 'м2': 'м2', 'м3': 'м3', 'куб.м': 'м3', 'т': 'т',
               'кг': 'кг', 'упак': 'упак',
@@ -93,6 +94,7 @@ _SCAN_POSITION_CONFIDENCE = 0.60
 
 _OPERATION = re.compile(
     r'^(?:монтаж|установк|присоедин|подключен|прокладк|разводк|спуск|'
+    r'затягиван|изоляц|'
     r'замер|повторное\s+заземлен|заземлен|'
     r'подвес|измерен|испытан|проверк|гробарк|пробарк|покраск|вывоз|заделк)\w*', re.I)
 
@@ -534,6 +536,16 @@ def _vor_header_lines(block):
     return tuple(re.sub(r'\s+', ' ', line).strip().casefold().rstrip('.') for line in block.lines)
 
 
+def _vor_loose_header(block):
+    """A ВОР header written with other column words («вида работ», «Кол.»)."""
+    joined = ' '.join(_vor_header_lines(block))
+    if 'характеристик' in joined:
+        return False
+    return ('наименован' in joined and 'кол' in joined
+            and ('ед' in joined or 'изм' in joined)
+            and ('№' in joined or 'п/п' in joined))
+
+
 def _vor_unit(text):
     token = re.sub(r'\s+', '', text).casefold().replace('²', '2').replace('³', '3').rstrip('.')
     return _VOR_UNITS.get(token)
@@ -581,16 +593,30 @@ def _vor_row(block, section):
 
 
 def _vor_tables(blocks):
-    headers = [b for b in blocks if _vor_header_lines(b) == _VOR_HEADER]
-    for header in headers:
-        titles = [b for b in blocks if b.box[3] <= header.box[1]
-                  and header.box[1] - b.box[3] <= 6 * header.height
-                  and b.box[0] <= (header.box[0] + header.box[2]) / 2 <= b.box[2]
-                  and _VOR_TITLE.fullmatch(b.text)]
+    headers = []
+    for block in blocks:
+        tokens = _vor_header_lines(block)
+        if tokens == _VOR_HEADER:
+            headers.append((block, True))
+        elif _vor_loose_header(block):
+            headers.append((block, False))
+    for header, exact in headers:
+        if exact:
+            titles = [b for b in blocks if b.box[3] <= header.box[1]
+                      and header.box[1] - b.box[3] <= 6 * header.height
+                      and b.box[0] <= (header.box[0] + header.box[2]) / 2 <= b.box[2]
+                      and _VOR_TITLE.fullmatch(b.text)]
+        else:
+            # A right-aligned title still owns the grid; require any overlap
+            # with the header instead of its exact centre.
+            titles = [b for b in blocks if b.box[3] <= header.box[1]
+                      and header.box[1] - b.box[3] <= 6 * header.height
+                      and min(b.box[2], header.box[2]) - max(b.box[0], header.box[0]) > 0
+                      and _VOR_TITLE.fullmatch(b.text)]
         if len(titles) != 1:
             continue
         title = titles[0]
-        later = [b.box[1] for b in headers if b.box[1] > header.box[1] + 1]
+        later = [h.box[1] for h, _ in headers if h.box[1] > header.box[1] + 1]
         bottom = min(later) if later else float('inf')
         body = [b for b in blocks if b.box[1] >= header.box[3] - header.height / 8
                 and b.box[1] < bottom
