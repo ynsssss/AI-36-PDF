@@ -209,6 +209,22 @@ def test_material_heading_blocks_the_title_fallback():
     assert _vor(_extract({42: blocks})) == []
 
 
+def test_unrecognized_work_heading_closes_the_previous_section():
+    blocks = _table([
+        (1, 'Проверка наличия цепи между заземлителями', 'шт.', 1),
+    ], section='Пусконаладочные работы СТП 10/0.4кВ')
+    y = blocks[-1][1][3] + 4
+    blocks.append(_block('Земляные работы', y))
+    blocks.append(_block('2\n Трансформатор силовой трехфазный\nшт.\n1', y + 18, height=14))
+    blocks.append(_block('3\n Монтаж шкафа РУ-0.4кВ\nшт.\n2', y + 36, height=14))
+    facts = _vor(_extract({42: blocks}))
+    by_position = {f['proof']['position']: f for f in facts}
+    assert by_position[3]['proof']['section'] == 'Земляные работы'
+    # Rows under the new sub-scope must not be read as commissioning anymore.
+    assert not releasable_row(by_position[2]['proof']['section'], by_position[2]['field'])
+    assert releasable_row(by_position[3]['proof']['section'], by_position[3]['field'])
+
+
 def test_commissioning_rows_keep_literal_estimate_units():
     blocks = _table([
         (2, 'Проверка наличия цепи между заземлителями и заземленными элементами',
@@ -237,6 +253,18 @@ def test_only_self_named_operations_are_released():
     assert releasable_operation('Гробарка наличия цепи между заземлителями')
     assert not releasable_operation('Трансформатор силовой трехфазный маслянный')
     assert not releasable_operation('Выключатель трехполюсный напряжением до 1кВ')
+
+
+def test_installation_verbs_are_released_as_operations():
+    assert releasable_operation('спуск по телу опоры - круг стальной d=10мм')
+    assert releasable_operation('Разводка по устройствам и подключение жил кабелей')
+    assert releasable_operation('Прокладка провода СИП-2 3ģ50+1 ģ54,6+1 ģ16 по СТП')
+    assert releasable_operation('Подключение провода СИП-2 в РУ-0.4кВ')
+
+
+def test_a_multiplication_sign_in_the_mark_does_not_block_the_operation():
+    assert releasable_operation('Подвес провода СИП-2 3ģ50+1 ģ54,6+1 ģ16 с применением АГП')
+    assert not releasable_operation('Монтаж опоры \ufffd')
 
 
 def test_equipment_rows_are_released_only_in_a_commissioning_section():
@@ -270,11 +298,11 @@ def _scan_row(position, name, unit, qty, *, position_conf=0.9, name_conf=0.9,
             _scan_cell(qty, qty_conf, 250, y), None]
 
 
-def _scan_form(rows, *, table_id='p36:raster:0', continuation=False):
+def _scan_form(rows, *, table_id='p36:raster:0', continuation=False, kind='spec'):
     header = ([None] * 5 if continuation else
               [None, _scan_cell('Наименование'), _scan_cell('Ед. изм.'),
                _scan_cell('Кол-во'), None])
-    return FormTable(table_id=table_id, page=36, kind='spec', source='raster',
+    return FormTable(table_id=table_id, page=36, kind=kind, source='raster',
                      bbox=(0, 0, 300, 220), header=header,
                      columns={'name': 1, 'unit': 2, 'qty': 3}, rows=rows,
                      continuation=continuation)
@@ -375,6 +403,27 @@ def test_scan_equipment_row_publishes_only_in_a_commissioning_section():
         equipment,
     ])
     assert list(_vor_scan_facts(_scan_document(), {}, [construction])) == []
+
+
+def test_scan_unrecognized_work_heading_closes_the_previous_section():
+    rows = [
+        _scan_row('', 'Пусконаладочные работы СТП 10/0.4кВ', '', ''),
+        _scan_row('', 'Земляные работы', '', ''),
+        _scan_row('2', 'Трансформатор силовой трехфазный', 'шт', '1'),
+        _scan_row('3', 'Монтаж шкафа РУ-0.4кВ', 'шт', '2'),
+    ]
+    facts = list(_vor_scan_facts(_scan_document(), {}, [_scan_form(rows)]))
+    assert [f['proof']['position'] for f in facts] == [3]
+
+
+def test_scan_non_vor_form_kind_is_not_read_as_work():
+    rows = [
+        _scan_row('', 'Пусконаладочные работы СТП 10/0.4кВ', '', ''),
+        _scan_row('2', 'Монтаж опор', 'шт', '2'),
+    ]
+    for kind in ('ledger', 'tep', 'plates'):
+        form = _scan_form(rows, kind=kind)
+        assert list(_vor_scan_facts(_scan_document(), {}, [form])) == []
 
 
 def test_scan_verification_rejects_a_changed_value():

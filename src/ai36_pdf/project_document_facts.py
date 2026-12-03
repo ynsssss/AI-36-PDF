@@ -65,6 +65,10 @@ _VOR_HEADER = ('№', 'п/п', 'наименование', 'ед', 'изм', 'к
 _VOR_SECTION = re.compile(
     r'^(?P<kind>(?:строительн\w*|монтажн\w*|пусконаладочн\w*|ремонтн\w*|'
     r'строительно-монтажн\w*))\s+работы(?:\s+(?P<object>.+))?$', re.I)
+# A one-line sub-scope heading such as «Земляные работы».  It replaces the
+# previous section; it must not inherit the section of the rows above it.
+_SCOPE_HEADING = re.compile(
+    r'[А-ЯЁ][А-ЯЁа-яё-]*(?:\s+[А-ЯЁа-яё-]+)*\s+работы\s*[:.]?')
 _VOR_UNITS = {'шт': 'шт', 'м': 'м', 'км': 'км', 'компл': 'компл', 'комп': 'компл',
               'ед': 'ед', 'м2': 'м2', 'м3': 'м3', 'куб.м': 'м3', 'т': 'т',
               'кг': 'кг', 'упак': 'упак',
@@ -88,13 +92,14 @@ _SCAN_ALIAS_CONFIDENCE = 0.60
 _SCAN_POSITION_CONFIDENCE = 0.60
 
 _OPERATION = re.compile(
-    r'^(?:монтаж|установк|присоедин|замер|повторное\s+заземлен|заземлен|'
+    r'^(?:монтаж|установк|присоедин|подключен|прокладк|разводк|спуск|'
+    r'замер|повторное\s+заземлен|заземлен|'
     r'подвес|измерен|испытан|проверк|гробарк|пробарк|покраск|вывоз|заделк)\w*', re.I)
 
 
 def releasable_operation(name):
     """A row name that states its own operation, not equipment or prose."""
-    return bool(_OPERATION.match(name or '')) and not re.search(r'[ģ\ufffd]', name or '')
+    return bool(_OPERATION.match(name or '')) and not re.search(r'\ufffd', name or '')
 
 
 _COMMISSIONING = re.compile(r'пуско[\s-]*наладочн', re.I)
@@ -552,6 +557,11 @@ def _vor_nonwork(section, name):
                 or re.match(r'^(?:материал|оборудован)\w*', folded_name))
 
 
+def _vor_scope_heading(text):
+    """True for a one-line work sub-scope heading, not a data row."""
+    return bool(_SCOPE_HEADING.fullmatch(re.sub(r'\s+', ' ', text or '').strip()))
+
+
 def _vor_row(block, section):
     lines = block.lines
     if len(lines) != 4:
@@ -593,7 +603,7 @@ def _vor_continuation(row_block, candidate, previous):
     """A one-line caption continuation directly below the row's name cell."""
     if len(candidate.lines) != 1 or _vor_total(candidate.text):
         return False
-    if _VOR_SECTION.fullmatch(candidate.text):
+    if _VOR_SECTION.fullmatch(candidate.text) or _vor_scope_heading(candidate.text):
         return False
     gap = candidate.box[1] - previous.box[3]
     row_height = max(1.0, row_block.box[3] - row_block.box[1])
@@ -651,8 +661,19 @@ def _vor_facts(blocks, index):
                 section_block = title
                 section_from_title = True
         entries = []
+        consumed: set[int] = set()
         for i, block in enumerate(ordered):
+            if i in consumed:
+                continue
             if _VOR_SECTION.fullmatch(block.text):
+                section = block.text
+                section_block = block
+                section_from_title = False
+                scope_from_leading = False
+                continue
+            if _vor_scope_heading(block.text):
+                # A sub-scope such as «Земляные работы» replaces the previous
+                # section instead of silently inheriting it.
                 section = block.text
                 section_block = block
                 section_from_title = False
@@ -667,10 +688,12 @@ def _vor_facts(blocks, index):
             position, name, value, unit = row
             reading = [block]
             previous = block
-            for candidate in ordered[i + 1:]:
+            for j in range(i + 1, len(ordered)):
+                candidate = ordered[j]
                 if not _vor_continuation(block, candidate, previous):
                     break
                 reading.append(candidate)
+                consumed.add(j)
                 previous = candidate
             if len(reading) > 1:
                 name = re.sub(r'\s+', ' ', ' '.join(
@@ -844,6 +867,10 @@ def _vor_scan_facts(document, index, forms):
     for form in forms:
         if form.source != 'raster':
             continue
+        # A grid explicitly read as another document form (опоры ledger, ТЭП,
+        # poster list) is not a ВОР just because the page also has a ВОР title.
+        if form.kind not in {'spec', 'work_scope'}:
+            continue
         page = pages.get(form.page)
         if page is None:
             continue
@@ -871,6 +898,14 @@ def _vor_scan_facts(document, index, forms):
                     and (name_cell is None
                          or (name_cell.get('conf') or 0) >= _SCAN_SECTION_CONFIDENCE)):
                 section = name_text
+                last = None
+                continue
+            if (_vor_scope_heading(name_text)
+                    and not position_text and not unit_text and not qty_text
+                    and (name_cell is None
+                         or (name_cell.get('conf') or 0) >= _SCAN_SECTION_CONFIDENCE)):
+                # A sub-scope replaces the section; it never inherits it.
+                section = _scan_text(name_text)
                 last = None
                 continue
             if section is None:
