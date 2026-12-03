@@ -2,6 +2,7 @@ from copy import deepcopy
 
 from ai36_pdf.project_document_facts import extract_project_facts
 from ai36_pdf.table_work_quantities import attach_model_references, ROLE
+from ai36_pdf.work_grid import releasable_operation
 
 
 def _block(text, y, left=10, right=300, height=10):
@@ -203,3 +204,31 @@ def test_material_heading_blocks_the_title_fallback():
     blocks.append(_block('Материалы', 130))
     blocks.append(_block('2\n Кабель силовой\nм\n100', 150, height=14))
     assert _vor(_extract({42: blocks})) == []
+
+
+def test_commissioning_rows_keep_literal_estimate_units():
+    blocks = _table([
+        (2, 'Проверка наличия цепи между заземлителями и заземленными элементами',
+         '100 точек', '0.05'),
+        (3, 'Измерение сопротивления растеканию тока контура с диагональю до 20м',
+         'изм.', 1),
+        (7, 'Испытание аппарата коммутационного напряжением: до 1кВ (рубильник)',
+         'исп.', 1),
+        (1, 'Измерение сопротивления растеканию тока: заземлятеля', '1 линия', 14),
+    ], title='Ведомость объемов работ (окончание)',
+        section='Пусконаладочные работы СТП 10/0.4кВ')
+    facts = _vor(_extract({39: blocks}))
+    assert sorted((f['proof']['position'], f['value'], f['unit']) for f in facts) == [
+        (1, 14, '1 линия'),
+        (2, 0.05, '100 точек'),
+        (3, 1, 'изм'),
+        (7, 1, 'исп'),
+    ]
+
+
+def test_only_self_named_operations_are_released():
+    assert releasable_operation('Измерение сопротивления изоляции мегаомметром')
+    assert releasable_operation('Испытание аппарата коммутационного')
+    assert releasable_operation('Проверка наличия цепи между заземлителями')
+    assert not releasable_operation('Трансформатор силовой трехфазный маслянный')
+    assert not releasable_operation('Выключатель трехполюсный напряжением до 1кВ')

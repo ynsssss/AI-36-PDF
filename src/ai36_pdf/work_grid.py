@@ -5,6 +5,16 @@ import pymupdf
 from .project_document_facts import _vor_total, _vor_unit, _amount, _VOR_SECTION
 
 
+_OPERATION = re.compile(
+    r'^(?:монтаж|установка|присоединение|замер|повторное заземление|заземление|подвес|'
+    r'измерение|испытание|проверка)\b', re.I)
+
+
+def releasable_operation(name):
+    """A row name that states its own operation, not equipment or prose."""
+    return bool(_OPERATION.match(name or '')) and not re.search(r'[ģ\ufffd]', name or '')
+
+
 def norm(s):
     return ' '.join((s or '').split()).casefold()
 
@@ -56,7 +66,7 @@ def verified_work_rows(pdf, facts):
                 pr = f['proof']; box = pymupdf.Rect(pr['row_box'])
                 # Restrict the first release to self-contained named operations; variants
                 # introduced by a subtotal, damaged marks and compound measures stay in review.
-                if not re.match(r'^(?:монтаж|установка|присоединение|замер|повторное заземление|заземление|подвес)\b',f['field'],re.I) or re.search(r'[ģ\ufffd]', f['field']): continue
+                if not releasable_operation(f['field']): continue
                 want = norm(pr['section'])
                 hits = [bs for sec,n,name,u,q,bs in cells
                         if (sec == want or (not sec and (pr.get('section_from_title')
