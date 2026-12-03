@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 import pymupdf
 
@@ -9,6 +11,7 @@ from ai36_pdf.borders import (
     _recover_top_rows,
     _stamp_only,
     _table_bottom,
+    detect_tables,
     sheet_stamp_text,
 )
 
@@ -199,6 +202,31 @@ class OverlapTests(unittest.TestCase):
         first = (57.0, 61.0, 300.0, 400.0)
         second = (320.0, 61.0, 581.0, 400.0)
         self.assertFalse(_overlaps_mostly(first, second))
+
+
+class ParallelDetectionTests(unittest.TestCase):
+    def test_parallel_and_serial_return_the_same_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'grid.pdf'
+            document = pymupdf.open()
+            for _ in range(4):
+                page = document.new_page(width=400, height=300)
+                x0, y0, width, height = 40, 40, 100, 25
+                for row in range(5):
+                    page.draw_line((x0, y0 + row * height),
+                                   (x0 + 3 * width, y0 + row * height))
+                for column in range(4):
+                    page.draw_line((x0 + column * width, y0),
+                                   (x0 + column * width, y0 + 4 * height))
+                for row in range(4):
+                    for column in range(3):
+                        page.insert_text((x0 + column * width + 5,
+                                          y0 + row * height + 16),
+                                         f'r{row}c{column}', fontsize=8)
+            document.save(path)
+            document.close()
+            self.assertEqual(detect_tables(path, workers=1),
+                             detect_tables(path, workers=2))
 
 
 if __name__ == "__main__":

@@ -17,7 +17,9 @@ in :mod:`ai36_pdf.table_cells`; this module does not guess their geometry.
 
 from __future__ import annotations
 
+import os
 import re
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -651,18 +653,52 @@ def _merge_detached_headers(page: Any, records: list[dict[str, Any]]) -> list[di
 # ------------------------------------------------------------------------- driver
 
 
+def _detect_chunk(args: tuple[str, str, tuple[int, ...]]
+                  ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Read a page subset in one worker; called only from ``detect_tables``."""
+    pdf_path, strategy, pages = args
+    return detect_tables(pdf_path, strategy=strategy, pages=set(pages), workers=1)
+
+
 def detect_tables(
-    pdf_path: str | Path, *, strategy: str = "lines"
+    pdf_path: str | Path, *, strategy: str = "lines",
+    pages: set[int] | None = None, workers: int | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return ``(tables, warnings)`` for all pages using PyMuPDF's ruled-table finder.
 
     A table record is evidence about layout only.  ``plausible`` is a coarse
-    quality flag for the reader, not an admission decision.
+    quality flag for the reader, not an admission decision.  Pages are
+    independent, so the default path reads them in parallel and merges the
+    records back in page order; ``pages`` and ``workers`` exist for that split.
     """
+    if pages is None and workers != 1:
+        with pymupdf.open(Path(pdf_path)) as document:
+            numbers = [page.number + 1 for page in document]
+        available = (max(1, (os.cpu_count() or 2) - 1)
+                     if workers is None else max(1, workers))
+        count = min(len(numbers), available)
+        if count > 1:
+            chunks = [tuple(numbers[i::count]) for i in range(count)]
+            results = []
+            with ProcessPoolExecutor(max_workers=count) as pool:
+                futures = [pool.submit(_detect_chunk,
+                                       (str(pdf_path), strategy, chunk))
+                           for chunk in chunks if chunk]
+                for future in as_completed(futures):
+                    results.append(future.result())
+            tables = [record for part, _ in results for record in part]
+            warnings = [warning for _, part in results for warning in part]
+            # Chunks are interleaved; a stable page sort restores the serial
+            # order without reordering records or warnings inside one page.
+            tables.sort(key=lambda record: record.get('page') or 0)
+            warnings.sort(key=lambda warning: warning.get('page') or 0)
+            return tables, warnings
     tables: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
     with pymupdf.open(Path(pdf_path)) as document:
         for page in document:
+            if pages is not None and page.number + 1 not in pages:
+                continue
             try:
                 found = page.find_tables(strategy=strategy)
             except Exception as error:  # a broken page must not hide the rest
