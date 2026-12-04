@@ -15,12 +15,13 @@ from ai36_pdf.semantic_mapping import (
     field_catalog,
     validate_semantic_result,
 )
+from fixture_gate import require
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def inputs():
-    root = ROOT / 'artifacts/aisks/ilyin_pd7117118.v1'
+    root = require('artifacts/aisks/ilyin_pd7117118.v1')
     doc = json.loads((root / 'full_ocr/extracted_document.json').read_text())
     metadata = load_project_metadata(root / 'project_metadata.json',
                                      expected_document_sha256=doc['document']['sha256'])

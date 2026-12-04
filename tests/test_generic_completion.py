@@ -7,12 +7,13 @@ from ai36_pdf.llm_batch import _digest
 from ai36_pdf.completion import prepare_completion
 from ai36_pdf.metadata import load_project_metadata
 from ai36_pdf.mapping import map_structured_facts
+from fixture_gate import require
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
 def inputs():
-    root=ROOT/'artifacts/aisks/ilyin_pd7117118.v1'
+    root=require('artifacts/aisks/ilyin_pd7117118.v1')
     doc=json.loads((root/'full_ocr/extracted_document.json').read_text())
     metadata=load_project_metadata(root/'project_metadata.json',expected_document_sha256=doc['document']['sha256'])
     profile=json.loads((ROOT/'artifacts/templates/canonical_template_profile.v7.json').read_text())

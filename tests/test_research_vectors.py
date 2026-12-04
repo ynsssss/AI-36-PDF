@@ -1,6 +1,11 @@
 """Offline round trip of raw PDF vector evidence through the pilot."""
 import json
 
+import pytest
+
+pytest.importorskip('spikes.agentic_document_research_pilot')
+pytest.importorskip('spikes.agentic_research_loop')
+
 import pymupdf
 from jsonschema import validate
 

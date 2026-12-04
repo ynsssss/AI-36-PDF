@@ -8,6 +8,7 @@ from openpyxl import Workbook, load_workbook
 
 from ai36_pdf.project_header import extract_project_header_readings
 from ai36_pdf.template import derive_blank_template
+from fixture_gate import require
 
 
 class SupplyChainTests(unittest.TestCase):
@@ -104,6 +105,7 @@ class CompletionMaterialTests(unittest.TestCase):
             prepare_completion(extracted, metadata, profile, sheet='ВЛ-0,4кВ')
 
     def test_reconciled_support_inventory_and_line_header_voltage(self):
+        require('artifacts/aisks/havan/pipeline.v5/prepared_document.json')
         from ai36_pdf.completion import prepare_completion
         from ai36_pdf.mapping import map_structured_facts
         from ai36_pdf.metadata import load_project_metadata

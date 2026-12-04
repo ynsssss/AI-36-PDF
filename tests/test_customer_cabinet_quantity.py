@@ -2,8 +2,11 @@ import copy
 import json
 from pathlib import Path
 
+from fixture_gate import require
+
 
 def test_cabinet_quantity_joins_unique_parent_to_work_row_not_adjacent_number():
+    require('artifacts/aisks/havan/pipeline.v4/prepared_document.json')
     from ai36_pdf.narrative_equipment import resolved_equipment_quantities, extract_narrative_equipment
     from ai36_pdf.logical_engineering_rows import reconstruct_engineering_rows
     root = Path(__file__).resolve().parents[1]
@@ -28,6 +31,7 @@ def test_aggregate_cabinet_is_not_allocated_to_two_parents():
 
 
 def test_cabinet_with_different_breaker_rating_does_not_borrow_quantity():
+    require('artifacts/aisks/havan/pipeline.v4/prepared_document.json')
     from ai36_pdf.narrative_equipment import resolved_equipment_quantities, extract_narrative_equipment
     from ai36_pdf.logical_engineering_rows import reconstruct_engineering_rows
     root=Path(__file__).resolve().parents[1]
@@ -41,6 +45,7 @@ def test_cabinet_with_different_breaker_rating_does_not_borrow_quantity():
 
 
 def test_completion_cabinet_does_not_depend_on_other_parent_materials():
+    require('artifacts/aisks/havan/pipeline.v4/prepared_document.json')
     from ai36_pdf.completion import prepare_completion
     from ai36_pdf.metadata import load_project_metadata
     from ai36_pdf.mapping import map_structured_facts

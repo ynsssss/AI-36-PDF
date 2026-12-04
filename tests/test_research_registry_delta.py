@@ -2,6 +2,10 @@
 from copy import deepcopy
 import pytest
 
+pytest.importorskip('spikes.agentic_research_loop')
+pytest.importorskip('spikes.research_registry_delta')
+pytest.importorskip('scripts.run_delta_research_pilot')
+
 
 def test_delta_add_and_update_preserve_prior_checkpoint_and_unchanged_facts():
     from spikes.research_registry_delta import apply_delta

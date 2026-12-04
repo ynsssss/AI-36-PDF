@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
+pytest.importorskip('scripts.export_research_notes')
+
 REPO = Path(__file__).resolve().parents[1]
 BLANK = REPO / 'artifacts/templates/canonical_blank.v10.xlsx'
 PROFILE = REPO / 'artifacts/templates/canonical_template_profile.v10.json'

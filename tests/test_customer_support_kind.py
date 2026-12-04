@@ -1,6 +1,14 @@
 import json
 from pathlib import Path
 
+import pytest
+
+from fixture_gate import missing
+
+pytestmark = pytest.mark.skipif(
+    missing('artifacts/aisks/havan/pipeline.v4/prepared_document.json'),
+    reason='local customer artifact unavailable')
+
 
 def test_narrative_endpoint_is_not_a_confirmed_structural_type():
     from ai36_pdf.completion import prepare_completion

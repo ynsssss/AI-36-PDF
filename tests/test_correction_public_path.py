@@ -1,9 +1,17 @@
 """Real saved-extraction replay, not a provider invocation."""
 import json
 from pathlib import Path
+
+import pytest
+
 from ai36_pdf.cli import main
+from fixture_gate import missing
 
 ROOT = Path(__file__).resolve().parents[1]
+
+pytestmark = pytest.mark.skipif(
+    missing('artifacts/aisks/ilyin_pd7117118.v1/full_ocr/extracted_document.json'),
+    reason='local customer artifact unavailable')
 
 
 def test_public_complete_applies_explicit_header_readings(tmp_path):

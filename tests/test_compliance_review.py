@@ -1,4 +1,5 @@
 from ai36_pdf import compliance_review
+from fixture_gate import require
 
 
 def test_written_nested_unresolved_is_developer_issue_not_closed_or_customer_question():
@@ -48,6 +49,7 @@ def test_complete_written_cells_do_not_generate_questions():
 
 
 def test_public_complete_finalizes_current_review(tmp_path):
+    require('artifacts/aisks/havan/full_ocr/extracted_document.json')
     import contextlib
     import io
     import json

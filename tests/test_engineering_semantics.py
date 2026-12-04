@@ -64,7 +64,8 @@ def test_bounded_coverage_resume_and_context(tmp_path):
     assert len(client.calls) == n
     context2 = copy.deepcopy(context)
     context2['known_entities'][0]['label'] = 'changed'
-    m.run_engineering_semantics(extracted,client,model='offline',context=context2,checkpoint_dir=tmp_path,max_request_bytes=limit)
+    m.run_engineering_semantics(extracted,client,model='offline',context=context2,
+                                checkpoint_dir=tmp_path/'changed-context',max_request_bytes=limit)
     assert len(client.calls) > n
     checkpoint = next(tmp_path.glob('*.json'))
     data = json.loads(checkpoint.read_text())

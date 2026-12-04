@@ -8,6 +8,7 @@ from openpyxl import load_workbook
 
 from ai36_pdf.cli import main
 from ai36_pdf.template import derive_blank_template
+from fixture_gate import require
 
 ROOT=Path(__file__).resolve().parents[1]
 SHEET='ВЛ-0,4кВ'
@@ -48,7 +49,7 @@ def test_real_ilyin_unknowns_reach_literal_notes_via_public_pipeline(tmp_path, p
 
     blank,profile=note_profile(tmp_path)
     output=tmp_path/'filled.xlsx'
-    extracted=ROOT/'artifacts/aisks/ilyin_pd7117118.v1/full_ocr/extracted_document.json'
+    extracted=require('artifacts/aisks/ilyin_pd7117118.v1/full_ocr/extracted_document.json')
     args=['complete',str(extracted),
         '--metadata',str(ROOT/'artifacts/aisks/ilyin_pd7117118.v1/project_metadata.json'),
         '--discovery',str(ROOT/'tests/fixtures/stage_c/ilyin_discovery.json'),
@@ -116,6 +117,7 @@ def test_real_ilyin_unknowns_reach_literal_notes_via_public_pipeline(tmp_path, p
 
 
 def test_run_forwards_notes_and_resumes_offline(tmp_path, monkeypatch):
+    require('artifacts/aisks/havan/pipeline.v5/prepared_document.json')
     import socket
     def deny(*args, **kwargs):
         raise AssertionError('External network forbidden during Notes replay')
@@ -137,6 +139,7 @@ def test_run_forwards_notes_and_resumes_offline(tmp_path, monkeypatch):
 
 
 def test_public_required_notes_refuses_legacy_profile_before_output(tmp_path):
+    require('artifacts/aisks/havan/pipeline.v5/prepared_document.json')
     args=['complete',str(ROOT/'artifacts/aisks/havan/pipeline.v5/prepared_document.json'),
         '--metadata',str(ROOT/'artifacts/aisks/havan/project_metadata.json'),
         '--template',str(ROOT/'artifacts/templates/canonical_blank.v7.xlsx'),

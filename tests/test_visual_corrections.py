@@ -2,6 +2,14 @@ import copy
 import json
 from pathlib import Path
 
+import pytest
+
+from fixture_gate import missing
+
+pytestmark = pytest.mark.skipif(
+    missing('artifacts/aisks/havan/pipeline.v4/prepared_document.json'),
+    reason='local customer artifact unavailable')
+
 
 def test_visual_ice_correction_keeps_raw_evidence_and_is_hash_region_bound():
     from ai36_pdf.visual_corrections import corrected_reading

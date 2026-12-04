@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from ai36_pdf.notes import collect_notes
+from fixture_gate import require
 
 SHA='a'*64
 ROOT=Path(__file__).resolve().parents[1]
@@ -83,6 +84,7 @@ def test_foreign_supplement_never_becomes_current_source_and_history_not_reopene
 
 
 def test_real_rejected_ilyin_reading_and_quarantine_reason_are_notes_not_facts():
+    require('artifacts/aisks/ilyin_pd7117118.v1/full_ocr/extracted_document.json')
     fixture=json.loads((ROOT/'tests/fixtures/stage_c/ilyin_rejected_reading.json').read_text())
     review=fixture['review']
     facts=fixture['facts']

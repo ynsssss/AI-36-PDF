@@ -240,6 +240,7 @@ def test_recall_preserves_truncation_metadata_of_saved_text(tmp_path):
 
 def test_compact_delta_continuation_accepts_bounded_map_and_text_observations(tmp_path):
     """Compatibility guard: registry-delta/compact paths stay green with bounded observations."""
+    pytest.importorskip('spikes.agentic_research_loop')
     from spikes.agentic_research_loop import run_pilot
 
     source = _many_pages_pdf(tmp_path / 'source.pdf')

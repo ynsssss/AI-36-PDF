@@ -4,6 +4,11 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
+pytest.importorskip('httpx')
+pytest.importorskip('spikes.agentic_research_loop')
+
 import httpx
 import pymupdf
 

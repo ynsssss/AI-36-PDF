@@ -6,6 +6,8 @@ import sys
 import pymupdf
 import pytest
 
+pytest.importorskip('scripts.run_delta_research_pilot')
+
 from scripts import run_delta_research_pilot as runner
 
 

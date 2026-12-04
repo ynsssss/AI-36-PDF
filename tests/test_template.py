@@ -58,6 +58,8 @@ class TemplateTests(unittest.TestCase):
         source = root / "Приложение_1_к_БТ_структура_данных_по_объекту_строительства_реконструкции.xlsx"
         blank = root / "artifacts/templates/canonical_blank.v5.xlsx"
         profile_path = root / "artifacts/templates/canonical_template_profile.v5.json"
+        if not source.is_file():
+            self.skipTest(f'local fixture unavailable: {source}')
         source_hash_before = digest(source)
         profile = json.loads(profile_path.read_text(encoding="utf-8"))
         require_valid("template_profile", profile)

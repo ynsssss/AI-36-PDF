@@ -3,8 +3,16 @@ import hashlib
 import io
 import json
 from pathlib import Path
+
+import pytest
 from openpyxl import load_workbook
+
 from ai36_pdf.cli import main
+from fixture_gate import missing
+
+pytestmark = pytest.mark.skipif(
+    missing('artifacts/aisks/havan/pipeline.v4/prepared_document.json'),
+    reason='local customer artifact unavailable')
 
 
 def test_pdf_only_export_excludes_ais_cells_and_binds_review_to_final_workbook(tmp_path):

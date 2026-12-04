@@ -1,6 +1,14 @@
 import json
 from pathlib import Path
 
+import pytest
+
+from fixture_gate import missing
+
+pytestmark = pytest.mark.skipif(
+    missing('artifacts/aisks/havan/pipeline.v4/prepared_document.json'),
+    reason='local customer artifact unavailable')
+
 
 def test_geometry_planner_binds_only_complete_explicit_xy_metadata(tmp_path):
     from ai36_pdf.completion import prepare_completion

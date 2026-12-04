@@ -2,7 +2,12 @@
 import runpy
 from pathlib import Path
 
-AUDIT = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'audit_delivery.py'))
+import pytest
+
+AUDIT_PATH = Path(__file__).resolve().parents[1] / 'audit_delivery.py'
+if not AUDIT_PATH.is_file():
+    pytest.skip('local delivery audit script is not installed', allow_module_level=True)
+AUDIT = runpy.run_path(str(AUDIT_PATH))
 
 
 def test_disputed_fourteen_metres_is_detected_in_kilometre_columns():

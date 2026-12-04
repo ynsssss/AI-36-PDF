@@ -3,9 +3,13 @@ import base64
 import json
 from pathlib import Path
 
+import pytest
+
+pytest.importorskip('httpx')
+pytest.importorskip('spikes.agentic_research_loop')
+
 import httpx
 import pymupdf
-import pytest
 
 from ai36_pdf.openrouter import OpenRouterConfig
 from ai36_pdf.research_tools import Reader, digest
