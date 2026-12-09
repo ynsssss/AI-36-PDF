@@ -12,7 +12,9 @@ dist/
 .ruff_cache/
 
 # generated runs (large, reproducible)
-output/
+output/*
+# the built static viewer is a deliverable and is committed
+!output/viewer/
 
 # OS / editor
 .DS_Store
